@@ -58,6 +58,9 @@
           LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibs;
 
           shellHook = ''
+            if [ -d /run/opengl-driver/share/vulkan/icd.d ]; then
+                export VK_DRIVER_FILES="$(find /run/opengl-driver/share/vulkan/icd.d \( -name 'radeon_*' -o -name 'intel_*' -o -name 'nouveau_*' -o -name 'nvidia_*' -o -name 'lvp_*' \) | paste -sd: -)"
+            fi
             echo "Crate doc bundler ready."
             echo "Usage: bundle-crate <crate-name> [version] [--with-examples]"
           '';

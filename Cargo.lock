@@ -831,13 +831,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
+name = "de-audio"
+version = "0.1.0"
+
+[[package]]
 name = "de-core"
 version = "0.1.0"
 dependencies = [
- "downcast-rs 2.0.2",
- "dyn-clone",
+ "de-ui",
+ "iced_core",
+ "iced_exwlshell",
+ "iced_futures",
+ "iced_program",
  "iced_runtime",
- "typemap_rev",
+ "tracing",
 ]
 
 [[package]]
@@ -845,13 +852,25 @@ name = "de-ipc"
 version = "0.1.0"
 
 [[package]]
+name = "de-settings"
+version = "0.1.0"
+
+[[package]]
+name = "de-shell"
+version = "0.1.0"
+
+[[package]]
 name = "de-ui"
 version = "0.1.0"
 dependencies = [
- "iced",
  "iced_anim",
  "iced_core",
+ "iced_runtime",
 ]
+
+[[package]]
+name = "de-wallpaper"
+version = "0.1.0"
 
 [[package]]
 name = "dispatch"
@@ -894,12 +913,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
 
 [[package]]
-name = "downcast-rs"
-version = "2.0.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "117240f60069e65410b3ae1bb213295bd828f707b5bec6596a1afc8793ce0cbc"
-
-[[package]]
 name = "dpi"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -910,12 +923,6 @@ name = "dtor"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "edf234dd1594d6dd434a8fb8cada51ddbbc593e40e4a01556a0b31c62da2775b"
-
-[[package]]
-name = "dyn-clone"
-version = "1.0.20"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
 
 [[package]]
 name = "either"
@@ -2977,7 +2984,6 @@ dependencies = [
  "de-core",
  "de-ui",
  "iced",
- "iced_exwlshell",
 ]
 
 [[package]]
@@ -4088,12 +4094,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "typemap_rev"
-version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e2b09e0a8b1bc7863de68ec5d2d132b45751b82b5049a4761e6cfc22e1e56780"
-
-[[package]]
 name = "uds_windows"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4319,7 +4319,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "38a91b4eaddff87b1cd1074985e3713da4af2c49742d1b356b2c01670a67a078"
 dependencies = [
  "cc",
- "downcast-rs 1.2.1",
+ "downcast-rs",
  "rustix 1.1.7",
  "scoped-tls",
  "smallvec",
