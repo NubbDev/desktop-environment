@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-iced = { version = "0.14", features = ["wgpu", "tokio", "sipper", "advanced", "image", "svg"] }
-iced_anim = { version = "0.3.2", features = [ "derive" ] }
+iced_anim = { version = "0.3.2", features = ["derive"] }
 iced_core = "0.14"
+
+[dev-dependencies]
+iced_runtime = "0.14"
