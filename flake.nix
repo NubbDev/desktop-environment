@@ -43,16 +43,19 @@
         devShells.default = pkgs.mkShell {
           packages = with pkgs; [
             bundleCrate
-            runtimeLibs
+            pkg-config
             cargo
             rustc
             python3
+            basedpyright
             rust-analyzer
             rustfmt
             clippy
           ];
 
           buildInputs = runtimeLibs;
+
+          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibs;
 
           shellHook = ''
             echo "Crate doc bundler ready."

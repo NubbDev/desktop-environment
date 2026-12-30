@@ -5,5 +5,5 @@ edition = "2024"
 
 [dependencies]
 iced = { version = "0.14", features = ["wgpu", "tokio", "sipper", "advanced", "image", "svg"] }
-iced_anim = { version = "0.3.1", features = ["derive"] }
+iced_anim = { version = "0.3.2", features = [ "derive" ] }
 iced_core = "0.14"
