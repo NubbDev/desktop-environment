@@ -1,0 +1,108 @@
+use iced_core::window::Id as WindowId;
+use iced_exwlshell::actions::RegionActionCB;
+use iced_exwlshell::reexport::{
+    Anchor, KeyboardInteractivity, Layer, LayerSize, Margin, NewLayerShellSettings,
+};
+
+use super::WindowCmd;
+use crate::ErasedWindow;
+use crate::layer::SizingMode;
+use crate::message::ShellAction;
+
+pub struct ShellCtx<Theme, Renderer> {
+    current: WindowId,
+    cmds: Vec<WindowCmd<Theme, Renderer>>,
+}
+
+impl<Theme, Renderer> ShellCtx<Theme, Renderer> {
+    pub fn new(current: WindowId) -> Self {
+        Self {
+            current,
+            cmds: Vec::new(),
+        }
+    }
+
+    pub fn id(&self) -> WindowId {
+        self.current
+    }
+
+    pub fn close_self(&mut self) {
+        self.cmds.push(WindowCmd::Close(self.current));
+    }
+
+    pub fn close(&mut self, id: WindowId) {
+        self.cmds.push(WindowCmd::Close(id));
+    }
+
+    pub fn redraw_self(&mut self) {
+        self.cmds.push(WindowCmd::Redraw(self.current));
+    }
+
+    pub fn redraw(&mut self, id: WindowId) {
+        self.cmds.push(WindowCmd::Redraw(id));
+    }
+
+    pub fn open_layer(
+        &mut self,
+        settings: NewLayerShellSettings,
+        sizing: SizingMode,
+        window: Box<dyn ErasedWindow<Theme, Renderer>>,
+    ) -> WindowId {
+        let id = WindowId::unique();
+        self.cmds.push(WindowCmd::OpenLayer {
+            id,
+            window,
+            settings,
+            sizing,
+        });
+        id
+    }
+
+    pub fn set_layout(&mut self, id: WindowId, anchor: Anchor, size: LayerSize) {
+        self.cmds.push(WindowCmd::LayoutChange { id, anchor, size });
+    }
+
+    pub fn set_margin(&mut self, id: WindowId, margin: Margin) {
+        self.cmds.push(WindowCmd::MarginChange { id, margin });
+    }
+
+    pub fn set_layer(&mut self, id: WindowId, layer: Layer) {
+        self.cmds.push(WindowCmd::LayerChange { id, layer });
+    }
+
+    pub fn set_exclusive_zone(&mut self, id: WindowId, zone_size: i32) {
+        self.cmds
+            .push(WindowCmd::ExclusiveZoneChange { id, zone_size });
+    }
+
+    pub fn set_keyboard_interactivity(
+        &mut self,
+        id: WindowId,
+        interactivity: KeyboardInteractivity,
+    ) {
+        self.cmds.push(WindowCmd::KeyboardInteractivityChange {
+            id,
+            interactivity,
+        });
+    }
+
+    pub fn set_input_region(&mut self, id: WindowId, callback: RegionActionCB) {
+        self.cmds.push(WindowCmd::SetInputRegion { id, callback });
+    }
+
+    pub fn send_shell_action(&mut self, action: ShellAction) {
+        self.cmds.push(WindowCmd::Shell(action));
+    }
+
+    pub fn mark_store_changed(&mut self) {
+        self.cmds.push(WindowCmd::NotifyStoreChanged);
+    }
+
+    pub fn push(&mut self, cmd: WindowCmd<Theme, Renderer>) {
+        self.cmds.push(cmd);
+    }
+
+    pub fn take_cmds(&mut self) -> Vec<WindowCmd<Theme, Renderer>> {
+        std::mem::take(&mut self.cmds)
+    }
+}
