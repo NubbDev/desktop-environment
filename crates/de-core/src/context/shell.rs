@@ -1,7 +1,9 @@
+use iced_core::Rectangle;
 use iced_core::window::Id as WindowId;
-use iced_exwlshell::actions::RegionActionCB;
+use iced_exwlshell::actions::{IcedNewPopupSettings, RegionActionCB};
 use iced_exwlshell::reexport::{
-    Anchor, KeyboardInteractivity, Layer, LayerSize, Margin, NewLayerShellSettings,
+    Anchor, KeyboardInteractivity, Layer, LayerSize, Margin, NewLayerShellSettings, PixelSize,
+    Position,
 };
 
 use super::WindowCmd;
@@ -106,6 +108,45 @@ impl<Theme, Renderer> ShellCtx<Theme, Renderer> {
             .push(WindowCmd::RegisterPerMonitor(PerMonitorSpec::with_filter(
                 filter, factory,
             )));
+    }
+
+    /// Opens an `xdg_popup` using explicit `IcedNewPopupSettings`.
+    pub fn open_popup(
+        &mut self,
+        settings: IcedNewPopupSettings,
+        sizing: SizingMode,
+        window: Box<dyn ErasedWindow<Theme, Renderer>>,
+    ) -> WindowId {
+        let id = WindowId::unique();
+        self.cmds.push(WindowCmd::OpenPopup {
+            id,
+            window,
+            settings,
+            sizing,
+        });
+        id
+    }
+
+    /// Opens an `xdg_popup` anchored directly to `anchor_rect` on the current surface.
+    pub fn open_popup_anchored(
+        &mut self,
+        anchor_rect: Rectangle,
+        size: PixelSize,
+        sizing: SizingMode,
+        window: Box<dyn ErasedWindow<Theme, Renderer>>,
+    ) -> WindowId {
+        let anchor_pos = Position::new(anchor_rect.x.floor() as i32, anchor_rect.y.floor() as i32);
+        let anchor_size = PixelSize::px(
+            anchor_rect.width.ceil().max(1.0) as u32,
+            anchor_rect.height.ceil().max(1.0) as u32,
+        );
+        let settings = IcedNewPopupSettings::new(self.current, size, anchor_pos, anchor_size);
+        self.open_popup(settings, sizing, window)
+    }
+
+    /// Repositions or resizes an already-mapped `xdg_popup`.
+    pub fn reposition_popup(&mut self, id: WindowId, settings: IcedNewPopupSettings) {
+        self.cmds.push(WindowCmd::RepositionPopup { id, settings });
     }
 
     pub fn set_layout(&mut self, id: WindowId, anchor: Anchor, size: LayerSize) {

@@ -6,9 +6,15 @@ use crate::monitor::MonitorInfo;
 /// Monitor hot-plug, geometry update, and window-output events routed under [`RootMsg::Monitor`].
 #[derive(Debug)]
 pub enum MonitorAction {
-    Added(MonitorInfo),
-    Updated(MonitorInfo),
-    Removed(u32),
+    Added {
+        monitor: MonitorInfo,
+    },
+    Updated {
+        monitor: MonitorInfo,
+    },
+    Removed {
+        monitor_id: u32,
+    },
     WindowOutputChanged {
         window: window::Id,
         output_id: Option<u32>,

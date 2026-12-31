@@ -245,14 +245,25 @@ fn shell_app_isolates_window_state_handles_mismatched_msgs_and_nested_boot() {
     assert_eq!(b_count.load(Ordering::SeqCst), 15);
 
     // WindowAction::Resized updates LayerMeta::last_size on Window A.
-    let _ = app.update(WindowAction::Resized(id_a, Size::new(240, 90)).into());
+    let _ = app.update(
+        WindowAction::Resized {
+            window_id: id_a,
+            size: Size::new(240, 90),
+        }
+        .into(),
+    );
     assert_eq!(
         app.layer_meta(id_a).unwrap().last_size,
         Some(Size::new(240, 90))
     );
 
     // WindowAction::Closed removes the window from the registry.
-    let _ = app.update(WindowAction::Closed(child_id).into());
+    let _ = app.update(
+        WindowAction::Closed {
+            window_id: child_id,
+        }
+        .into(),
+    );
     assert!(!app.contains_window(child_id));
     assert_eq!(app.window_count(), 2);
 
@@ -273,12 +284,18 @@ fn redraw_scope_maps_all_root_msg_categories() {
         Scope::All
     );
     assert_eq!(
-        ShellApp::<(), DummyRenderer>::redraw_scope(&WindowAction::Resized(id, Size::new(10, 10)).into()),
-        Scope::None
+        ShellApp::<(), DummyRenderer>::redraw_scope(
+            &WindowAction::Resized {
+                window_id: id,
+                size: Size::new(10, 10),
+            }
+            .into()
+        ),
+        Scope::All
     );
     assert_eq!(
-        ShellApp::<(), DummyRenderer>::redraw_scope(&WindowAction::Closed(id).into()),
-        Scope::None
+        ShellApp::<(), DummyRenderer>::redraw_scope(&WindowAction::Closed { window_id: id }.into()),
+        Scope::All
     );
     assert_eq!(
         ShellApp::<(), DummyRenderer>::redraw_scope(&RootMsg::StoreChanged),
@@ -305,15 +322,17 @@ fn root_msg_try_into_exwlshell_action() {
             .is_err()
     );
     assert!(
-        TryInto::<ExWlShellCustomActionWithId>::try_into(RootMsg::from(WindowAction::Resized(
-            id,
-            Size::new(10, 10)
-        )))
+        TryInto::<ExWlShellCustomActionWithId>::try_into(RootMsg::from(WindowAction::Resized {
+            window_id: id,
+            size: Size::new(10, 10),
+        }))
         .is_err()
     );
     assert!(
-        TryInto::<ExWlShellCustomActionWithId>::try_into(RootMsg::from(WindowAction::Closed(id)))
-            .is_err()
+        TryInto::<ExWlShellCustomActionWithId>::try_into(RootMsg::from(WindowAction::Closed {
+            window_id: id,
+        }))
+        .is_err()
     );
 
     // ShellAction variants convert cleanly into ExWlShellCustomActionWithId.
@@ -396,9 +415,9 @@ impl PipeIntoRoot for ShellAction {
 #[test]
 fn surface_region_emits_input_and_blur_regions() {
     use de_core::wayland::{BlurRegion, BlurRegions, InputRegionActions};
+    use iced_core::Point;
     use iced_core::widget::Operation;
     use iced_core::widget::tree::Tree;
-    use iced_core::Point;
 
     #[derive(Default)]
     struct Collector {
@@ -451,7 +470,12 @@ fn surface_region_emits_input_and_blur_regions() {
     let mut tree = Tree::new(&rounded as &dyn Widget<(), (), DummyRenderer>);
     let node = layout::Node::new(Size::new(100.0, 20.0)).move_to(Point::new(0.0, 0.0));
     let mut rounded_collector = Collector::default();
-    rounded.operate(&mut tree, Layout::new(&node), &renderer, &mut rounded_collector);
+    rounded.operate(
+        &mut tree,
+        Layout::new(&node),
+        &renderer,
+        &mut rounded_collector,
+    );
 
     assert!(rounded_collector.blur_regions.len() > 1);
     let first = rounded_collector.blur_regions.first().unwrap();
@@ -470,12 +494,16 @@ fn multi_monitor_registry_hotplug_duplication_and_unplug_cleanup() {
 
     let (mut app, _) = ShellApp::<(), DummyRenderer>::boot(move |_store, ctx| {
         ctx.open_on_all_monitors(move |monitor, _store| {
-            spawned_cb
-                .lock()
-                .unwrap()
-                .push((monitor.name.clone(), monitor.width(), monitor.height()));
+            spawned_cb.lock().unwrap().push((
+                monitor.name.clone(),
+                monitor.width(),
+                monitor.height(),
+            ));
             (
-                layer_settings(Anchor::Top | Anchor::Left | Anchor::Right, LayerSize::fill_width(40)),
+                layer_settings(
+                    Anchor::Top | Anchor::Left | Anchor::Right,
+                    LayerSize::fill_width(40),
+                ),
                 SizingMode::Fixed,
                 WindowBuilder::<(), (), (), DummyRenderer>::new(())
                     .view(|_, _| dummy_element())
@@ -490,10 +518,20 @@ fn multi_monitor_registry_hotplug_duplication_and_unplug_cleanup() {
     // Monitor 1 connects -> duplicated bar spawns on DP-1.
     let mon1 = MonitorInfo::new_headless(1, "DP-1", Size::new(2560, 1440));
     assert_eq!(
-        ShellApp::<(), DummyRenderer>::redraw_scope(&MonitorAction::Added(mon1.clone()).into()),
+        ShellApp::<(), DummyRenderer>::redraw_scope(
+            &MonitorAction::Added {
+                monitor: mon1.clone(),
+            }
+            .into()
+        ),
         Scope::All
     );
-    let _ = app.update(MonitorAction::Added(mon1.clone()).into());
+    let _ = app.update(
+        MonitorAction::Added {
+            monitor: mon1.clone(),
+        }
+        .into(),
+    );
     assert_eq!(app.monitors().len(), 1);
     assert_eq!(app.window_count(), 1);
     assert_eq!(
@@ -506,13 +544,18 @@ fn multi_monitor_registry_hotplug_duplication_and_unplug_cleanup() {
 
     // Monitor 2 hot-plugs -> duplicated bar spawns on HDMI-A-1 as well.
     let mon2 = MonitorInfo::new_headless(2, "HDMI-A-1", Size::new(1920, 1080));
-    let _ = app.update(MonitorAction::Added(mon2).into());
+    let _ = app.update(MonitorAction::Added { monitor: mon2 }.into());
     assert_eq!(app.monitors().len(), 2);
     assert_eq!(app.window_count(), 2);
 
     // Updating Monitor 2 refreshes dimensions without duplicating again.
     let mon2_updated = MonitorInfo::new_headless(2, "HDMI-A-1", Size::new(1920, 1200));
-    let _ = app.update(MonitorAction::Updated(mon2_updated).into());
+    let _ = app.update(
+        MonitorAction::Updated {
+            monitor: mon2_updated,
+        }
+        .into(),
+    );
     assert_eq!(app.window_count(), 2);
     assert_eq!(
         app.monitors().get(2).map(|m| (m.width(), m.height())),
@@ -534,7 +577,7 @@ fn multi_monitor_registry_hotplug_duplication_and_unplug_cleanup() {
     assert!(app.contains_window(single_id));
 
     // Monitor 2 unplugs -> removes Monitor 2 and its duplicated bar, keeping DP-1's bar + single window.
-    let _ = app.update(MonitorAction::Removed(2).into());
+    let _ = app.update(MonitorAction::Removed { monitor_id: 2 }.into());
     assert_eq!(app.monitors().len(), 1);
     assert_eq!(app.window_count(), 2);
     assert!(app.contains_window(single_id));
@@ -585,26 +628,181 @@ fn monitor_filter_whitelist_and_blacklist() {
     });
 
     let _ = app.update(
-        MonitorAction::Added(MonitorInfo::new_headless(1, "DP-1", Size::new(2560, 1440))).into(),
-    );
-    let _ = app.update(
-        MonitorAction::Added(MonitorInfo::new_headless(
-            2,
-            "HDMI-A-1",
-            Size::new(1920, 1080),
-        ))
+        MonitorAction::Added {
+            monitor: MonitorInfo::new_headless(1, "DP-1", Size::new(2560, 1440)),
+        }
         .into(),
     );
     let _ = app.update(
-        MonitorAction::Added(MonitorInfo::new_headless(
-            3,
-            "eDP-1",
-            Size::new(1920, 1200),
-        ))
+        MonitorAction::Added {
+            monitor: MonitorInfo::new_headless(2, "HDMI-A-1", Size::new(1920, 1080)),
+        }
+        .into(),
+    );
+    let _ = app.update(
+        MonitorAction::Added {
+            monitor: MonitorInfo::new_headless(3, "eDP-1", Size::new(1920, 1200)),
+        }
         .into(),
     );
 
     assert_eq!(*only_spawned.lock().unwrap(), vec!["DP-1"]);
     assert_eq!(*except_spawned.lock().unwrap(), vec!["DP-1", "eDP-1"]);
     assert_eq!(app.window_count(), 3);
+}
+
+#[test]
+fn anchored_popup_lifecycle_auto_resize_and_try_into() {
+    use de_core::wayland::{IcedNewPopupSettings, PixelSize, Position};
+    use iced_core::Point;
+
+    let booted = Arc::new(AtomicUsize::new(0));
+    let booted_cb = Arc::clone(&booted);
+
+    let (mut app, _) = ShellApp::<(), DummyRenderer>::boot(|_, _| {});
+    let parent_id = window::Id::unique();
+
+    let mut ctx = ShellCtx::<(), DummyRenderer>::new(parent_id);
+    let popup_id = ctx.open_popup_anchored(
+        Rectangle::new(Point::new(100.0, 6.0), Size::new(120.0, 32.0)),
+        PixelSize::px(240, 140),
+        SizingMode::AutoResize { max_size: None },
+        WindowBuilder::<(), (), (), DummyRenderer>::new(())
+            .on_boot(move |_, _, _| {
+                booted_cb.fetch_add(1, Ordering::SeqCst);
+                Task::none()
+            })
+            .view(|_, _| dummy_element())
+            .build(),
+    );
+    let _ = app.apply_cmds(ctx.take_cmds());
+
+    assert_eq!(booted.load(Ordering::SeqCst), 1);
+    assert!(app.contains_window(popup_id));
+    let meta = app.layer_meta(popup_id).unwrap();
+    assert!(meta.is_popup());
+    assert_eq!(meta.last_size, Some(Size::new(240, 140)));
+
+    // AutoResize on popup updates cached size and deduplicates identical / zero sizes.
+    let _ = app.update(
+        WindowAction::Resized {
+            window_id: popup_id,
+            size: Size::new(260, 180),
+        }
+        .into(),
+    );
+    assert_eq!(
+        app.layer_meta(popup_id).unwrap().last_size,
+        Some(Size::new(260, 180))
+    );
+    let _ = app.update(
+        WindowAction::Resized {
+            window_id: popup_id,
+            size: Size::new(0, 180),
+        }
+        .into(),
+    );
+    assert_eq!(
+        app.layer_meta(popup_id).unwrap().last_size,
+        Some(Size::new(260, 180))
+    );
+
+    // Compositor dismiss removes popup from registry.
+    let _ = app.update(WindowAction::Closed { window_id: popup_id }.into());
+    assert!(!app.contains_window(popup_id));
+
+    // Verify TryInto<ExWlShellCustomActionWithId> for NewPopup and PopupReposition.
+    let popup_settings = IcedNewPopupSettings::new(
+        parent_id,
+        PixelSize::px(240, 140),
+        Position::new(100, 6),
+        PixelSize::px(120, 32),
+    );
+    let converted: ExWlShellCustomActionWithId = ShellAction::NewPopup {
+        id: popup_id,
+        settings: popup_settings.clone(),
+    }
+    .pipe_into_root()
+    .try_into()
+    .unwrap();
+    assert_eq!(converted.0, None);
+    assert!(matches!(
+        converted.1,
+        ExWlShellCustomAction::NewPopUp { id, .. } if id == popup_id
+    ));
+
+    let converted: ExWlShellCustomActionWithId = ShellAction::PopupReposition {
+        id: popup_id,
+        settings: popup_settings,
+    }
+    .pipe_into_root()
+    .try_into()
+    .unwrap();
+    assert_eq!(converted.0, Some(popup_id));
+    assert!(matches!(
+        converted.1,
+        ExWlShellCustomAction::PopUpReposition { .. }
+    ));
+}
+
+#[test]
+fn every_non_shell_root_msg_redraws_all_windows() {
+    use de_core::{MonitorAction, MonitorInfo};
+
+    let id = window::Id::unique();
+    let monitor = MonitorInfo::new_headless(1, "DP-1", Size::new(1920, 1080));
+
+    let non_shell_msgs: Vec<RootMsg> = vec![
+        RootMsg::window_event(id, 1u32),
+        WindowAction::Resized {
+            window_id: id,
+            size: Size::new(100, 50),
+        }
+        .into(),
+        WindowAction::Closed { window_id: id }.into(),
+        MonitorAction::Added {
+            monitor: monitor.clone(),
+        }
+        .into(),
+        MonitorAction::Updated { monitor }.into(),
+        MonitorAction::Removed { monitor_id: 1 }.into(),
+        MonitorAction::WindowOutputChanged {
+            window: id,
+            output_id: Some(1),
+        }
+        .into(),
+        RootMsg::StoreChanged,
+    ];
+
+    for msg in non_shell_msgs {
+        // Exhaustive match (no wildcard): forces a compile error if a new RootMsg /
+        // WindowAction / MonitorAction variant is added without checking this invariant.
+        match &msg {
+            RootMsg::Window(
+                WindowAction::Message { .. }
+                | WindowAction::Resized { .. }
+                | WindowAction::Closed { .. },
+            )
+            | RootMsg::Monitor(
+                MonitorAction::Added { .. }
+                | MonitorAction::Updated { .. }
+                | MonitorAction::Removed { .. }
+                | MonitorAction::WindowOutputChanged { .. },
+            )
+            | RootMsg::StoreChanged => {}
+            RootMsg::Shell(_) => unreachable!("list only contains non-shell messages"),
+        }
+
+        // Regression guard for iced_exwlshell 0.21.4 `extract_all()` + iced_widget `last_status`:
+        // any non-shell RootMsg rebuilds every open window and MUST redraw Scope::All.
+        assert_eq!(
+            ShellApp::<(), DummyRenderer>::redraw_scope(&msg),
+            Scope::All,
+            "non-shell RootMsg {msg:?} must use Scope::All to avoid stale widget last_status"
+        );
+        assert!(
+            TryInto::<ExWlShellCustomActionWithId>::try_into(msg).is_err(),
+            "expected non-shell RootMsg to not convert into ExWlShellCustomActionWithId"
+        );
+    }
 }

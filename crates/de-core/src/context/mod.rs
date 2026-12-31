@@ -1,7 +1,7 @@
 mod shell;
 
 use iced_core::window::Id as WindowId;
-use iced_exwlshell::actions::RegionActionCB;
+use iced_exwlshell::actions::{IcedNewPopupSettings, RegionActionCB};
 use iced_exwlshell::reexport::{
     Anchor, KeyboardInteractivity, Layer, LayerSize, Margin, NewLayerShellSettings,
 };
@@ -20,6 +20,18 @@ pub enum WindowCmd<Theme, Renderer> {
         window: Box<dyn ErasedWindow<Theme, Renderer>>,
         settings: NewLayerShellSettings,
         sizing: SizingMode,
+    },
+    /// Opens an `xdg_popup` anchored to a parent surface.
+    OpenPopup {
+        id: WindowId,
+        window: Box<dyn ErasedWindow<Theme, Renderer>>,
+        settings: IcedNewPopupSettings,
+        sizing: SizingMode,
+    },
+    /// Repositions or resizes an already-mapped `xdg_popup`.
+    RepositionPopup {
+        id: WindowId,
+        settings: IcedNewPopupSettings,
     },
     /// Registers a surface factory that spawns on every connected and hot-plugged monitor.
     RegisterPerMonitor(PerMonitorSpec<Theme, Renderer>),

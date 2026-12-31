@@ -1,7 +1,8 @@
-use de_core::build_window;
-use de_ui::Tokens;
-use iced::widget::{button, column, pick_list, row, text};
-use iced::{Alignment, Length, Task, Theme};
+use de_core::{build_window, hit_region};
+use de_ui::{CollapseAxis, Tokens, reveal, smooth};
+use iced::alignment::Horizontal;
+use iced::widget::{button, column, container, pick_list, row, text};
+use iced::{Alignment, Length, Padding, Task, Theme, Vector};
 
 use crate::{MODES, SharedState, card};
 
@@ -22,13 +23,13 @@ enum SurfaceAMsg {
 pub fn build_surface_a() -> Box<dyn de_core::ErasedWindow<Theme, iced::Renderer>> {
     build_window(SurfaceAState::default())
         .view(|state, store| {
-            let t = Tokens::dark();
+            let t = Tokens::one_dark_pro();
             let shared = store.get::<SharedState>();
             let shared_clicks = shared.map_or(0, |s| s.shared_clicks);
             let selected_mode = shared.map_or(MODES[0], |s| s.mode);
 
-            let mut body = column![
-                text("Surface A — AutoResize & Overlays").size(t.typography.title),
+            let top_section = column![
+                text("Surface A — Smooth Reveal & Overlays").size(t.typography.title),
                 text(format!(
                     "Shared: {}  |  Local: {}",
                     shared_clicks, state.local_clicks
@@ -56,19 +57,33 @@ pub fn build_surface_a() -> Box<dyn de_core::ErasedWindow<Theme, iced::Renderer>
             ]
             .spacing(t.spacing.sm);
 
-            if state.expanded {
-                body = body.push(
-                    text(
-                        "This paragraph tests de_ui::Measure auto-resizing and two-pass \
-                         sibling-width wrapping. Expanding or collapsing emits a single \
-                         deduplicated LayoutChange for Surface A without repainting Surface B.",
-                    )
-                    .size(t.typography.body)
-                    .width(Length::Fill),
-                );
-            }
+            let paragraph = container(
+                text(
+                    "This paragraph expands smoothly via de_ui::Reveal (CollapseAxis::Vertical) \
+                     inside a MaxBoundsInputRegion surface—zero Wayland swapchain reallocations \
+                     and automatic click-through below the card via hit_region.",
+                )
+                .size(t.typography.body)
+                .width(Length::Fill),
+            )
+            .padding(Padding {
+                top: t.spacing.sm,
+                ..Padding::ZERO
+            })
+            .width(Length::Fill);
 
-            card(body.width(Length::Shrink))
+            let animated_paragraph = reveal(state.expanded, paragraph)
+                .mode(smooth())
+                .slide(Vector::new(0.0, -6.0))
+                .collapse(CollapseAxis::Vertical)
+                .animate_on_mount(false);
+
+            let body = column![top_section, animated_paragraph].width(Length::Shrink);
+
+            container(hit_region(card(body)))
+                .width(Length::Fill)
+                .align_x(Horizontal::Right)
+                .into()
         })
         .on_update(|state, msg, store, ctx| {
             match msg {

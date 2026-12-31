@@ -6,14 +6,14 @@ use std::collections::{HashMap, VecDeque};
 
 use iced_core::{Element, window::Id as WindowId};
 use iced_exwlshell::redraw::Scope;
-use iced_exwlshell::shell::{ShellEvent, ShellReceiver};
+use iced_exwlshell::shell::ShellReceiver;
 use iced_futures::Subscription;
 use iced_runtime::Task;
 
 use super::empty::Empty;
 use crate::context::{ShellCtx, WindowCmd};
 use crate::layer::{LayerMeta, SizingMode};
-use crate::message::{MonitorAction, RootMsg, ShellAction, WindowAction};
+use crate::message::{RootMsg, ShellAction, WindowAction};
 use crate::monitor::{MonitorInfo, Monitors, PerMonitorSpec};
 use crate::store::SharedStore;
 use crate::window::ErasedWindow;
@@ -92,10 +92,7 @@ impl<Theme, Renderer> ShellApp<Theme, Renderer> {
     /// High-frequency `Widget::Tree` animations emit zero `RootMsg`s and stay single-window.
     pub fn redraw_scope(msg: &RootMsg) -> Scope {
         match msg {
-            RootMsg::Window(WindowAction::Message(_, _))
-            | RootMsg::Monitor(_)
-            | RootMsg::StoreChanged => Scope::All,
-            RootMsg::Window(WindowAction::Resized(_, _) | WindowAction::Closed(_)) => Scope::None,
+            RootMsg::Window(_) | RootMsg::Monitor(_) | RootMsg::StoreChanged => Scope::All,
             RootMsg::Shell(ShellAction::RedrawWindow { id }) => Scope::Window(*id),
             RootMsg::Shell(_) => Scope::None,
         }
@@ -153,6 +150,32 @@ where
                     for nested in child_ctx.take_cmds() {
                         queue.push_back(nested);
                     }
+                }
+                WindowCmd::OpenPopup {
+                    id,
+                    mut window,
+                    settings,
+                    sizing,
+                } => {
+                    let meta = LayerMeta::from_popup(&settings, sizing);
+                    let mut child_ctx = ShellCtx::new(id);
+                    let boot_task = window.boot(id, &mut self.store, &mut child_ctx);
+
+                    self.windows.insert(id, WindowEntry { window, meta });
+                    tasks.push(Task::done(ShellAction::NewPopup { id, settings }.into()));
+                    tasks.push(boot_task);
+
+                    for nested in child_ctx.take_cmds() {
+                        queue.push_back(nested);
+                    }
+                }
+                WindowCmd::RepositionPopup { id, settings } => {
+                    if let Some(entry) = self.windows.get_mut(&id) {
+                        entry.meta.record_popup_reposition(&settings);
+                    }
+                    tasks.push(Task::done(
+                        ShellAction::PopupReposition { id, settings }.into(),
+                    ));
                 }
                 WindowCmd::RegisterPerMonitor(spec) => {
                     let existing: Vec<MonitorInfo> = self.monitors().all().cloned().collect();
@@ -223,106 +246,23 @@ where
 
     pub fn update(&mut self, msg: RootMsg) -> Task<RootMsg> {
         match msg {
-            RootMsg::Window(WindowAction::Message(id, erased)) => {
-                let mut ctx = ShellCtx::new(id);
-                let Some(entry) = self.windows.get_mut(&id) else {
-                    tracing::debug!(window_id = ?id, "dropped message for unknown window");
-                    return Task::none();
-                };
-
-                let window_task = entry.window.update(id, erased, &mut self.store, &mut ctx);
-                let cmd_task = self.apply_cmds(ctx.take_cmds());
-                Task::batch([window_task, cmd_task])
-            }
-            RootMsg::Window(WindowAction::Resized(id, size)) => {
-                let Some(entry) = self.windows.get_mut(&id) else {
-                    return Task::none();
-                };
-
-                let Some(layer_size) = entry.meta.record_resize(size) else {
-                    return Task::none();
-                };
-
-                Task::done(
-                    ShellAction::LayoutChange {
-                        id,
-                        anchor: entry.meta.anchor,
-                        size: layer_size,
-                    }
-                    .into(),
-                )
-            }
-            RootMsg::Window(WindowAction::Closed(id)) => {
-                self.windows.remove(&id);
-                self.forget_window_tracking(id);
-                Task::none()
-            }
-            RootMsg::Monitor(MonitorAction::Added(info)) => {
-                let output_id = info.id;
-                let is_new = self.store.get_or_default::<Monitors>().upsert(info.clone());
-                if !is_new || self.per_monitor.is_empty() {
-                    return Task::none();
-                }
-
-                let mut cmds = Vec::with_capacity(self.per_monitor.len());
-                for spec in &self.per_monitor {
-                    if !spec.matches(&info) {
-                        continue;
-                    }
-                    let id = WindowId::unique();
-                    let (settings, sizing, window) = spec.instantiate(&info, &self.store);
-                    self.monitor_windows.entry(output_id).or_default().push(id);
-                    cmds.push(WindowCmd::OpenLayer {
-                        id,
-                        window,
-                        settings,
-                        sizing,
-                    });
-                }
-                self.apply_cmds(cmds)
-            }
-            RootMsg::Monitor(MonitorAction::Updated(info)) => {
-                self.store.get_or_default::<Monitors>().upsert(info);
-                Task::none()
-            }
-            RootMsg::Monitor(MonitorAction::Removed(output_id)) => {
-                if let Some(monitors) = self.store.get_mut::<Monitors>() {
-                    monitors.remove(output_id);
-                }
-
-                let Some(ids) = self.monitor_windows.remove(&output_id) else {
-                    return Task::none();
-                };
-
-                let mut cmds = Vec::new();
-                for id in ids {
-                    if self.windows.contains_key(&id) {
-                        cmds.push(WindowCmd::Close(id));
-                    }
-                }
-                self.apply_cmds(cmds)
-            }
-            RootMsg::Monitor(MonitorAction::WindowOutputChanged { window, output_id }) => {
-                self.store
-                    .get_or_default::<Monitors>()
-                    .set_window_output(window, output_id);
-                Task::none()
-            }
+            RootMsg::Window(window_event) => window::update(self, window_event),
+            RootMsg::Monitor(monitor_event) => monitor::update(self, monitor_event),
             RootMsg::StoreChanged | RootMsg::Shell(_) => Task::none(),
         }
     }
 
-    pub fn view(&self, id: WindowId) -> Element<'_, RootMsg, Theme, Renderer> {
-        let Some(entry) = self.windows.get(&id) else {
+    pub fn view(&self, window_id: WindowId) -> Element<'_, RootMsg, Theme, Renderer> {
+        let Some(entry) = self.windows.get(&window_id) else {
             return Empty.into();
         };
 
-        let content = entry.window.view(id, &self.store);
+        let content = entry.window.view(window_id, &self.store);
 
         match entry.meta.sizing {
             SizingMode::AutoResize { max_size } => {
                 let mut measured = de_ui::measure(content)
-                    .on_resize(move |size| WindowAction::Resized(id, size).into());
+                    .on_resize(move |size| WindowAction::Resized { window_id, size }.into());
                 if let Some(max) = max_size {
                     measured = measured.max_size(max);
                 }
@@ -337,7 +277,7 @@ where
         subs.push(iced_runtime::window::close_events().map(wrap_window_closed));
 
         if let Some(receiver) = &self.shell_receiver {
-            subs.push(receiver.listen().filter_map(map_shell_event));
+            subs.push(receiver.listen().filter_map(shell::map_event));
         }
 
         for (&id, entry) in &self.windows {
@@ -355,27 +295,6 @@ where
 }
 
 /// Non-capturing function item for `Subscription::map` zero-sized closure enforcement.
-fn wrap_window_closed(id: WindowId) -> RootMsg {
-    WindowAction::Closed(id).into()
-}
-
-/// Non-capturing function item mapping `iced_exwlshell::shell::ShellEvent` into [`RootMsg`].
-fn map_shell_event(event: ShellEvent) -> Option<RootMsg> {
-    match event {
-        ShellEvent::OutputAdded(info) => {
-            Some(MonitorAction::Added(MonitorInfo::from_wayland(info)).into())
-        }
-        ShellEvent::OutputUpdated(info) => {
-            Some(MonitorAction::Updated(MonitorInfo::from_wayland(info)).into())
-        }
-        ShellEvent::OutputRemoved(info) => Some(MonitorAction::Removed(info.id).into()),
-        ShellEvent::WindowOutputChanged { window, output } => Some(
-            MonitorAction::WindowOutputChanged {
-                window,
-                output_id: output.map(|o| o.id),
-            }
-            .into(),
-        ),
-        _ => None,
-    }
+fn wrap_window_closed(window_id: WindowId) -> RootMsg {
+    WindowAction::Closed { window_id }.into()
 }

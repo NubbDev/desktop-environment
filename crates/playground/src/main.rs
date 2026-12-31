@@ -1,4 +1,5 @@
 mod bar;
+mod popup;
 mod surface_a;
 mod surface_b;
 mod surface_c;
@@ -47,7 +48,7 @@ fn main() -> Result<(), de_core::wayland::Error> {
 
         ctx.open_layer(
             NewLayerShellSettings {
-                size: LayerSize::px(280, 180),
+                size: LayerSize::px(420, 280),
                 layer: Layer::Top,
                 anchor: Anchor::Top | Anchor::Right,
                 margin: Some(Margin {
@@ -60,7 +61,9 @@ fn main() -> Result<(), de_core::wayland::Error> {
                 namespace: Some("de-playground-surface-a".into()),
                 ..Default::default()
             },
-            SizingMode::AutoResize { max_size: None },
+            SizingMode::MaxBoundsInputRegion {
+                max_size: Size::new(420.0, 280.0),
+            },
             surface_a::build_surface_a(),
         );
 

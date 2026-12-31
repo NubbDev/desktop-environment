@@ -15,7 +15,10 @@ pub enum RootMsg {
 }
 
 impl RootMsg {
-    pub fn window_event<M: Send + 'static>(id: window::Id, msg: M) -> Self {
-        Self::Window(WindowAction::Message(id, ErasedMsg::new(msg)))
+    pub fn window_event<M: Send + 'static>(window_id: window::Id, msg: M) -> Self {
+        Self::Window(WindowAction::Message {
+            window_id,
+            msg: ErasedMsg::new(msg),
+        })
     }
 }

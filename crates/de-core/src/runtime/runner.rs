@@ -13,8 +13,7 @@ type BootInitFn<Theme, Renderer> =
     Box<dyn FnOnce(&mut SharedStore, &mut ShellCtx<Theme, Renderer>)>;
 type ThemeResolver<Theme, Renderer> =
     Box<dyn Fn(&ShellApp<Theme, Renderer>, window::Id) -> Option<Theme>>;
-type StyleResolver<Theme, Renderer> =
-    Box<dyn Fn(&ShellApp<Theme, Renderer>, &Theme) -> Appearance>;
+type StyleResolver<Theme, Renderer> = Box<dyn Fn(&ShellApp<Theme, Renderer>, &Theme) -> Appearance>;
 
 /// Builder wiring [`ShellApp`] onto `iced_exwlshell::daemon` with `StartMode::Background`
 /// and `keep_compositor_alive = true`.

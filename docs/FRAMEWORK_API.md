@@ -111,6 +111,9 @@ Passed into `boot` and `on_update` hooks to buffer runtime commands:
 - `open_layer_on(&monitor, settings, sizing, window) -> WindowId` — pins a single-monitor surface to one specific [`MonitorInfo`].
 - `open_on_all_monitors(factory)` — duplicates a surface onto every connected and hot-plugged monitor, automatically cleaning up on disconnect.
 - `open_on_monitors(filter, factory)` — duplicates onto monitors matching `MonitorFilter::only(["DP-1"])` (whitelist) or `MonitorFilter::except(["HDMI-A-1"])` (blacklist).
+- `open_popup(settings, sizing, window) -> WindowId` — opens a Wayland `xdg_popup` using explicit `IcedNewPopupSettings` (supports `SizingMode::AutoResize` via `PopupReposition` and native click-outside dismissal).
+- `open_popup_anchored(anchor_rect, size, sizing, window) -> WindowId` — anchors a popup directly to a widget's `Rectangle` (e.g. from `de_ui::FindBounds`) on the current surface.
+- `reposition_popup(id, settings)` — repositions or resizes a mapped `xdg_popup`.
 - `close_self()`, `close(id)`, `redraw_self()`, `redraw(id)`
 - `set_layout(id, anchor, size)`, `set_margin(id, margin)`, `set_layer(id, layer)`
 - `set_exclusive_zone(id, zone_size)`, `set_keyboard_interactivity(id, interactivity)`
