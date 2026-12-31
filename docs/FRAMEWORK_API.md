@@ -119,7 +119,16 @@ Passed into `boot` and `on_update` hooks to buffer runtime commands:
 - `set_exclusive_zone(id, zone_size)`, `set_keyboard_interactivity(id, interactivity)`
 - `set_input_region(id, callback)`
 - `send_shell_action(action)`
+- `fetch_image(url)` — deduplicated image fetch into `ImageCache` (RAM -> hashed disk cache -> HTTP(S), or local `file://` path).
+- `prune_images()` — triggers immediate TTL + LRU eviction on `ImageCache`.
 - `mark_store_changed()` — emits `RootMsg::StoreChanged` under `Scope::All`.
+
+### Shared Image Cache (`ImageCache`, `ImageCacheConfig`, `ImageState`)
+Seeded automatically in `SharedStore` (`store.get::<ImageCache>()`):
+- `get(url) -> Option<Handle>` — returns cached `Handle` and atomically bumps `last_used` from `&self` (`view()`).
+- `get_or_placeholder(url) -> Handle` — returns cached `Handle`, or a built-in 1×1 transparent placeholder (customizable via `set_placeholder(handle)`) when loading, missing, or offline/failed.
+- `state(url) -> Option<&ImageState>` — inspect `Loading | Ready(Handle) | Failed(String)`.
+- Defaults (`ImageCacheConfig::default()`): 30 min in-memory TTL, 128 entries / 64 MiB LRU cap, 7-day hashed on-disk cache (`$XDG_CACHE_HOME/de-shell/images/<fnv1a>.img`), 30 s failure cooldown, 5 min background prune sweep.
 
 ### Multi-Monitor Registry (`Monitors`, `MonitorInfo`)
 Seeded automatically in `SharedStore` (`store.get::<Monitors>()`):
@@ -156,4 +165,15 @@ ShellRunner::<Theme, iced::Renderer>::new("my-shell", |store, ctx| {
 .antialiasing(true)
 .run()
 ```
-- `de_core::wayland` re-exports `Anchor`, `BlurOption`, `Error`, `ExWlShellCustomAction`, `ExWlShellCustomActionWithId`, `Extent`, `InputRegion`, `KeyboardInteractivity`, `Layer`, `LayerSize`, `Margin`, `NewLayerShellSettings`, `OutputOption`, `RegionActionCB`, and `Scope`.
+- `de_core::wayland` re-exports `Anchor`, `BlurOption`, `BlurRegion`, `BlurRegions`, `Error`, `ExWlShellCustomAction`, `ExWlShellCustomActionWithId`, `Extent`, `IcedNewPopupSettings`, `InputRegion`, `InputRegionActions`, `KeyboardInteractivity`, `Layer`, `LayerSize`, `Margin`, `NewLayerShellSettings`, `OutputOption`, `PixelSize`, `PopupAnchor`, `PopupConstraintAdjustment`, `PopupGravity`, `PopupPlacement`, `Position`, `RegionActionCB`, and `Scope`.
+
+---
+
+## `de-ipc` (Cross-Process Unix-Socket IPC)
+
+Each daemon binds its own socket under `$XDG_RUNTIME_DIR/de/<service>.sock` (`shell.sock`, `audio.sock`, `wallpaper.sock`):
+- `IpcServer::bind_service("shell")` / `IpcServer::bind(path)` — probes for a live listener before cleaning up a stale socket file, and removes the socket file on `Drop`.
+- `IpcServer::accept() -> IpcConnection` — `recv::<T>()` (`Ok(None)` on clean EOF) and `send(&msg)`.
+- `IpcClient::connect_service("shell")` / `IpcClient::connect(path)` — `send(&msg)`, `recv::<T>()`, and `request::<Req, Resp>(&req)`.
+- Framing (`write_frame` / `read_frame`): 4-byte big-endian length prefix + JSON payload (`MAX_FRAME_BYTES = 4 MiB`).
+- Starter protocol types: `ShellCommand` (`Ping`, `ToggleSurface`, `ShowOsd`, `SetPalette`) and `ShellReply` (`Ok`, `Pong`, `Error`).

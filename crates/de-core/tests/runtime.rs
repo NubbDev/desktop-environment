@@ -747,7 +747,7 @@ fn anchored_popup_lifecycle_auto_resize_and_try_into() {
 
 #[test]
 fn every_non_shell_root_msg_redraws_all_windows() {
-    use de_core::{MonitorAction, MonitorInfo};
+    use de_core::{ImageAction, MonitorAction, MonitorInfo};
 
     let id = window::Id::unique();
     let monitor = MonitorInfo::new_headless(1, "DP-1", Size::new(1920, 1080));
@@ -771,12 +771,23 @@ fn every_non_shell_root_msg_redraws_all_windows() {
             output_id: Some(1),
         }
         .into(),
+        ImageAction::Loaded {
+            url: "https://example.com/a.png".into(),
+            bytes: vec![1, 2, 3],
+        }
+        .into(),
+        ImageAction::Failed {
+            url: "https://example.com/a.png".into(),
+            error: "offline".into(),
+        }
+        .into(),
+        ImageAction::Prune.into(),
         RootMsg::StoreChanged,
     ];
 
     for msg in non_shell_msgs {
         // Exhaustive match (no wildcard): forces a compile error if a new RootMsg /
-        // WindowAction / MonitorAction variant is added without checking this invariant.
+        // WindowAction / MonitorAction / ImageAction variant is added without checking this invariant.
         match &msg {
             RootMsg::Window(
                 WindowAction::Message { .. }
@@ -788,6 +799,9 @@ fn every_non_shell_root_msg_redraws_all_windows() {
                 | MonitorAction::Updated { .. }
                 | MonitorAction::Removed { .. }
                 | MonitorAction::WindowOutputChanged { .. },
+            )
+            | RootMsg::Image(
+                ImageAction::Loaded { .. } | ImageAction::Failed { .. } | ImageAction::Prune,
             )
             | RootMsg::StoreChanged => {}
             RootMsg::Shell(_) => unreachable!("list only contains non-shell messages"),

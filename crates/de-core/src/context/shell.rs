@@ -185,6 +185,16 @@ impl<Theme, Renderer> ShellCtx<Theme, Renderer> {
         self.cmds.push(WindowCmd::Shell(action));
     }
 
+    /// Requests a deduplicated image fetch into [`crate::ImageCache`] (RAM -> hashed disk -> HTTP).
+    pub fn fetch_image(&mut self, url: impl Into<String>) {
+        self.cmds.push(WindowCmd::FetchImage { url: url.into() });
+    }
+
+    /// Triggers an immediate TTL + LRU sweep of [`crate::ImageCache`].
+    pub fn prune_images(&mut self) {
+        self.cmds.push(WindowCmd::PruneImages);
+    }
+
     pub fn mark_store_changed(&mut self) {
         self.cmds.push(WindowCmd::NotifyStoreChanged);
     }

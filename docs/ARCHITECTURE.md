@@ -10,7 +10,8 @@
 | Crate | Kind | Responsibility | Strict Boundary |
 | --- | --- | --- | --- |
 | `crates/de-ui` | lib | Pure UI widgets (`Interactive`, `Reveal`, `Measure`, `FindBounds`), spring motion presets, surface interpolation, and `tokens` (`Palette`, `Spacing`, `Radii`, `Typography`). | **No** `iced_exwlshell`, Wayland, or IPC dependencies. All widgets are generic over `Renderer: iced_core::Renderer` for headless `UserInterface` testing. |
-| `crates/de-core` | lib | Dynamic multi-window runtime (`ShellApp`, `ShellRunner`), type-erased window registry (`ErasedWindow`, `TypedWindow`, `WindowBuilder`), `SharedStore`, `ShellCtx`/`WindowCmd`, `LayerMeta`/`SizingMode`, explicit `RootMsg` (`WindowAction`, `ShellAction`, `StoreChanged`), and Wayland layer-shell orchestration (`iced_exwlshell` 0.21.4). | Free of `iced_widget` (uses an internal zero-sized `Empty` fallback widget). |
+| `crates/de-core` | lib | Dynamic multi-window runtime (`ShellApp`, `ShellRunner`), type-erased window registry (`ErasedWindow`, `TypedWindow`, `WindowBuilder`), `SharedStore`, `ShellCtx`/`WindowCmd`, `LayerMeta`/`SizingMode`, `Monitors`/`MonitorFilter`, `ImageCache`, `SurfaceRegion`, explicit `RootMsg` (`WindowAction`, `MonitorAction`, `ImageAction`, `ShellAction`, `StoreChanged`), and Wayland layer-shell / `xdg_popup` orchestration (`iced_exwlshell` 0.21.4). | Free of `iced_widget` (uses an internal zero-sized `Empty` fallback widget). |
+| `crates/de-ipc` | lib | Compositor-independent Unix-domain socket transport (`IpcServer`, `IpcConnection`, `IpcClient`) with 4-byte length-prefixed JSON framing and starter `ShellCommand`/`ShellReply` protocol enums. | Each daemon owns its own `$XDG_RUNTIME_DIR/de/<service>.sock` (no central broker). |
 | `crates/playground` | bin | Fast live Wayland verification harness consuming `de-core` and `de-ui`. | No production shell features. |
 
 ## Two-Tier Animation Model & `iced_exwlshell` Dispatch

@@ -1,3 +1,4 @@
+mod image;
 mod monitor;
 mod shell;
 mod window;
@@ -12,6 +13,7 @@ use iced_runtime::Task;
 
 use super::empty::Empty;
 use crate::context::{ShellCtx, WindowCmd};
+use crate::image_cache::ImageCache;
 use crate::layer::{LayerMeta, SizingMode};
 use crate::message::{RootMsg, ShellAction, WindowAction};
 use crate::monitor::{MonitorInfo, Monitors, PerMonitorSpec};
@@ -42,6 +44,7 @@ impl<Theme, Renderer> ShellApp<Theme, Renderer> {
     pub fn new() -> Self {
         let mut store = SharedStore::new();
         store.insert(Monitors::new());
+        store.insert(ImageCache::default());
         Self {
             windows: HashMap::new(),
             store,
@@ -70,6 +73,12 @@ impl<Theme, Renderer> ShellApp<Theme, Renderer> {
             .expect("Monitors is always seeded in SharedStore")
     }
 
+    pub fn images(&self) -> &ImageCache {
+        self.store
+            .get::<ImageCache>()
+            .expect("ImageCache is always seeded in SharedStore")
+    }
+
     pub fn window_count(&self) -> usize {
         self.windows.len()
     }
@@ -92,7 +101,10 @@ impl<Theme, Renderer> ShellApp<Theme, Renderer> {
     /// High-frequency `Widget::Tree` animations emit zero `RootMsg`s and stay single-window.
     pub fn redraw_scope(msg: &RootMsg) -> Scope {
         match msg {
-            RootMsg::Window(_) | RootMsg::Monitor(_) | RootMsg::StoreChanged => Scope::All,
+            RootMsg::Window(_)
+            | RootMsg::Monitor(_)
+            | RootMsg::Image(_)
+            | RootMsg::StoreChanged => Scope::All,
             RootMsg::Shell(ShellAction::RedrawWindow { id }) => Scope::Window(*id),
             RootMsg::Shell(_) => Scope::None,
         }
@@ -235,6 +247,16 @@ where
                 WindowCmd::Shell(action) => {
                     tasks.push(Task::done(action.into()));
                 }
+                WindowCmd::FetchImage { url } => {
+                    let cache = self.store.get_or_default::<ImageCache>();
+                    if cache.begin_fetch(url.clone()) {
+                        let config = cache.config().clone();
+                        tasks.push(image::spawn_fetch(url, &config));
+                    }
+                }
+                WindowCmd::PruneImages => {
+                    tasks.push(Task::done(crate::ImageAction::Prune.into()));
+                }
                 WindowCmd::NotifyStoreChanged => {
                     tasks.push(Task::done(RootMsg::StoreChanged));
                 }
@@ -248,6 +270,7 @@ where
         match msg {
             RootMsg::Window(window_event) => window::update(self, window_event),
             RootMsg::Monitor(monitor_event) => monitor::update(self, monitor_event),
+            RootMsg::Image(image_event) => image::update(self, image_event),
             RootMsg::StoreChanged | RootMsg::Shell(_) => Task::none(),
         }
     }
@@ -273,8 +296,11 @@ where
     }
 
     pub fn subscription(&self) -> Subscription<RootMsg> {
-        let mut subs = Vec::with_capacity(self.windows.len() + 2);
+        let mut subs = Vec::with_capacity(self.windows.len() + 3);
         subs.push(iced_runtime::window::close_events().map(wrap_window_closed));
+        subs.push(image::prune_subscription(
+            self.images().config().prune_interval,
+        ));
 
         if let Some(receiver) = &self.shell_receiver {
             subs.push(receiver.listen().filter_map(shell::map_event));

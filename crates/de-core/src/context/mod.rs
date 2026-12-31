@@ -72,6 +72,12 @@ pub enum WindowCmd<Theme, Renderer> {
     },
     /// Emits any explicit [`ShellAction`] directly.
     Shell(ShellAction),
+    /// Requests a deduplicated fetch into [`crate::ImageCache`] (RAM -> disk -> HTTP).
+    FetchImage {
+        url: String,
+    },
+    /// Triggers immediate TTL + LRU eviction on [`crate::ImageCache`].
+    PruneImages,
     /// Emits `RootMsg::StoreChanged` under `Scope::All`.
     NotifyStoreChanged,
 }

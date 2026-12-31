@@ -1,6 +1,6 @@
 use iced_core::window;
 
-use super::{ErasedMsg, MonitorAction, ShellAction, WindowAction};
+use super::{ErasedMsg, ImageAction, MonitorAction, ShellAction, WindowAction};
 
 #[derive(Debug)]
 pub enum RootMsg {
@@ -8,6 +8,8 @@ pub enum RootMsg {
     Window(WindowAction),
     /// Monitor connection, update, disconnect, and window-output tracking events.
     Monitor(MonitorAction),
+    /// Async image fetch completions and cache pruning events.
+    Image(ImageAction),
     /// Signals a cross-window `SharedStore` change (redraw `Scope::All`).
     StoreChanged,
     /// Explicit Wayland / `iced_exwlshell` action converted via `TryInto<ExWlShellCustomActionWithId>`.

@@ -1,5 +1,6 @@
 mod builder;
 mod context;
+mod image_cache;
 mod layer;
 mod message;
 mod monitor;
@@ -10,6 +11,7 @@ mod window;
 
 pub use builder::*;
 pub use context::*;
+pub use image_cache::*;
 pub use layer::*;
 pub use message::*;
 pub use monitor::*;
