@@ -8,6 +8,7 @@ use iced_exwlshell::reexport::{
 
 use crate::layer::SizingMode;
 use crate::message::ShellAction;
+use crate::monitor::PerMonitorSpec;
 use crate::window::ErasedWindow;
 
 pub use shell::ShellCtx;
@@ -20,6 +21,8 @@ pub enum WindowCmd<Theme, Renderer> {
         settings: NewLayerShellSettings,
         sizing: SizingMode,
     },
+    /// Registers a surface factory that spawns on every connected and hot-plugged monitor.
+    RegisterPerMonitor(PerMonitorSpec<Theme, Renderer>),
     /// Removes the window entry and emits `ShellAction::RemoveWindow`.
     Close(WindowId),
     /// Emits `ShellAction::RedrawWindow`.

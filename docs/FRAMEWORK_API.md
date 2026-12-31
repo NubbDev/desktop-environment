@@ -26,8 +26,25 @@ de_ui::interactive(content)
     .interaction(mouse::Interaction::Pointer)
 ```
 
+### Design Tokens (`de_ui::tokens`, re-exported at root)
+- `Tokens::dark()` / `Tokens::default()` bundles `palette: Palette`, `spacing: Spacing`, `radii: Radii`, and `typography: Typography`.
+- `Palette::interactive_surface(state, accent, radius) -> SurfaceStyle` styles `de_ui::interactive` controls consistently across `Idle`, `Hovered`, and `Pressed`.
+
+### `Reveal` Widget (`de_ui::reveal`)
+`Widget::Tree`-driven mount/exit transition wrapper for popups, OSDs, notifications, and drawers:
+```rust
+de_ui::reveal(state.open, content)
+    .mode(de_ui::smooth())
+    .slide(Vector::new(0.0, -14.0))
+    .collapse(CollapseAxis::None) // or Vertical / Horizontal
+    .animate_on_mount(false)
+    .on_hidden(MyMsg::Closed)
+```
+- `CollapseAxis::None` is strictly paint-only (clips/slides via `start_layer` + `start_transformation`, never calls `shell.invalidate_layout()`).
+- Blocks pointer input while hidden/exiting and fires `on_hidden` once after settling (cancels automatically if re-shown mid-exit).
+
 ### `Measure` Widget & `FindBounds` (`de_ui::measure`)
-Wraps floating content to measure its natural bounds with finite limits, ceiling rounding, zero/NaN/infinity rejection, and deduplicated resize callbacks:
+Wraps floating content to measure its natural bounds (`Limits::NONE` when `max_size` is `None`, or `Limits::new(Size::ZERO, max)` when `Some(max)`), with ceiling rounding, zero/NaN/infinity rejection, and deduplicated resize callbacks:
 ```rust
 de_ui::measure(content)
     .id(widget::Id::new("panel"))
@@ -51,10 +68,11 @@ Type-indexed store (`HashMap<TypeId, Box<dyn Any>>`) shared across all windows:
 - `remove<T: 'static>(&mut self) -> Option<T>`
 - `contains<T: 'static>(&self) -> bool`
 
-### Messages (`RootMsg`, `WindowAction`, `ShellAction`, `ErasedMsg`)
+### Messages (`RootMsg`, `WindowAction`, `MonitorAction`, `ShellAction`, `ErasedMsg`)
 ```rust
 pub enum RootMsg {
     Window(WindowAction),
+    Monitor(MonitorAction),
     StoreChanged,
     Shell(ShellAction),
 }
@@ -64,14 +82,21 @@ pub enum WindowAction {
     Resized(window::Id, Size<u32>),
     Closed(window::Id),
 }
+
+pub enum MonitorAction {
+    Added(MonitorInfo),
+    Updated(MonitorInfo),
+    Removed(u32),
+    WindowOutputChanged { window: window::Id, output_id: Option<u32> },
+}
 ```
 - `RootMsg::window_event<M: Send + 'static>(id, msg)` constructs `RootMsg::Window(WindowAction::Message(id, ErasedMsg::new(msg)))`.
 - `ShellAction` covers all `iced_exwlshell` 0.21.4 actions (`NewLayer`, `LayoutChange`, `MarginChange`, `LayerChange`, `ExclusiveZoneChange`, `KeyboardInteractivityChange`, `SetInputRegion`, `RemoveWindow`, `RedrawWindow`, popups, menus, blur, lock/unlock, etc.) and converts via `TryInto<ExWlShellCustomActionWithId> for RootMsg`.
 
-### `WindowBuilder` & `ErasedWindow`
+### `WindowBuilder`, `build_window` & `ErasedWindow`
 ```rust
 let window: Box<dyn de_core::ErasedWindow<Theme, iced::Renderer>> =
-    WindowBuilder::<MyState, MyMsg, Theme, iced::Renderer>::new(MyState::default())
+    de_core::build_window(MyState::default())
         .on_boot(|state, store, ctx| Task::none())
         .view(|state, store| /* Element<'_, MyMsg, Theme, iced::Renderer> */)
         .on_update(|state, msg, store, ctx| Task::none())
@@ -83,12 +108,28 @@ let window: Box<dyn de_core::ErasedWindow<Theme, iced::Renderer>> =
 ### `ShellCtx` & `WindowCmd`
 Passed into `boot` and `on_update` hooks to buffer runtime commands:
 - `id()`, `open_layer(settings, sizing, window) -> WindowId`
+- `open_layer_on(&monitor, settings, sizing, window) -> WindowId` — pins a single-monitor surface to one specific [`MonitorInfo`].
+- `open_on_all_monitors(factory)` — duplicates a surface onto every connected and hot-plugged monitor, automatically cleaning up on disconnect.
+- `open_on_monitors(filter, factory)` — duplicates onto monitors matching `MonitorFilter::only(["DP-1"])` (whitelist) or `MonitorFilter::except(["HDMI-A-1"])` (blacklist).
 - `close_self()`, `close(id)`, `redraw_self()`, `redraw(id)`
 - `set_layout(id, anchor, size)`, `set_margin(id, margin)`, `set_layer(id, layer)`
 - `set_exclusive_zone(id, zone_size)`, `set_keyboard_interactivity(id, interactivity)`
 - `set_input_region(id, callback)`
 - `send_shell_action(action)`
 - `mark_store_changed()` — emits `RootMsg::StoreChanged` under `Scope::All`.
+
+### Multi-Monitor Registry (`Monitors`, `MonitorInfo`)
+Seeded automatically in `SharedStore` (`store.get::<Monitors>()`):
+- `Monitors`: `all()`, `len()`, `is_empty()`, `get(id)`, `by_name("DP-1")`, `primary()`, `for_window(window_id)`.
+- `MonitorInfo`: `id`, `name`, `size: Size<u32>` (`width()`, `height()`), `physical_size`, `position`, `scale_factor`, `output_option()`.
+
+### `SurfaceRegion` (`de_core::region`)
+Wraps a widget inside a transparent Wayland surface so `iced_exwlshell`'s `SurfaceRegionsCollector` automatically stages its `layout.bounds()` as a clickable `wl_region` (`InputRegionActions`) and/or `ext-background-effect-v1` blur rect (`BlurRegions`), leaving uncovered gaps click-through:
+```rust
+de_core::pill_region(my_pill)   // input = true, blur = true
+de_core::hit_region(my_button)  // input = true, blur = false
+de_core::surface_region(content).input(true).blur(false)
+```
 
 ### `SizingMode` & `LayerMeta`
 - `SizingMode::Fixed`

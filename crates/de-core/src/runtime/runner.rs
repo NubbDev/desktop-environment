@@ -70,14 +70,16 @@ where
         let namespace = self.namespace;
         let theme_fn = self.theme_fn;
         let style_fn = self.style_fn;
+        let (shell_broadcast, shell_receiver) = iced_exwlshell::shell::channel();
 
         let daemon = iced_exwlshell::daemon(
             move || {
-                if let Some(init) = init_cell.borrow_mut().take() {
+                let (app, task) = if let Some(init) = init_cell.borrow_mut().take() {
                     ShellApp::boot(init)
                 } else {
                     (ShellApp::new(), Task::none())
-                }
+                };
+                (app.with_shell_receiver(shell_receiver.clone()), task)
             },
             move || namespace.clone(),
             ShellApp::update,
@@ -89,6 +91,7 @@ where
         .antialiasing(self.antialiasing)
         .wl_settings(ExWlSettings {
             keep_compositor_alive: true,
+            shell_broadcast,
             layer_settings: LayerShellSettings {
                 start_mode: StartMode::Background,
                 ..Default::default()

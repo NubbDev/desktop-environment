@@ -28,6 +28,20 @@ impl Default for SurfaceStyle {
     }
 }
 
+impl SurfaceStyle {
+    /// Returns a copy with `background.a` clamped to `0.0..=1.0`.
+    pub fn background_alpha(mut self, alpha: f32) -> Self {
+        self.background.a = alpha.clamp(0.0, 1.0);
+        self
+    }
+
+    /// Returns a copy with `border.color.a` clamped to `0.0..=1.0`.
+    pub fn border_alpha(mut self, alpha: f32) -> Self {
+        self.border.color.a = alpha.clamp(0.0, 1.0);
+        self
+    }
+}
+
 pub fn lerp<T>(start: T, end: T, t: f32) -> T
 where
     T: Add<Output = T> + Sub<Output = T> + Mul<f32, Output = T> + Copy,

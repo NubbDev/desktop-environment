@@ -270,7 +270,7 @@ fn redraw_scope_maps_all_root_msg_categories() {
 
     assert_eq!(
         ShellApp::<(), DummyRenderer>::redraw_scope(&RootMsg::window_event(id, 1u32)),
-        Scope::Window(id)
+        Scope::All
     );
     assert_eq!(
         ShellApp::<(), DummyRenderer>::redraw_scope(&WindowAction::Resized(id, Size::new(10, 10)).into()),
@@ -391,4 +391,220 @@ impl PipeIntoRoot for ShellAction {
     fn pipe_into_root(self) -> RootMsg {
         self.into()
     }
+}
+
+#[test]
+fn surface_region_emits_input_and_blur_regions() {
+    use de_core::wayland::{BlurRegion, BlurRegions, InputRegionActions};
+    use iced_core::widget::Operation;
+    use iced_core::widget::tree::Tree;
+    use iced_core::Point;
+
+    #[derive(Default)]
+    struct Collector {
+        input_count: usize,
+        blur_regions: Vec<BlurRegion>,
+    }
+
+    impl Operation for Collector {
+        fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+            operate(self);
+        }
+
+        fn custom(
+            &mut self,
+            _id: Option<&iced_core::widget::Id>,
+            _bounds: Rectangle,
+            state: &mut dyn std::any::Any,
+        ) {
+            if let Some(InputRegionActions(actions)) = state.downcast_ref::<InputRegionActions>() {
+                self.input_count += actions.len();
+            }
+            if let Some(BlurRegions(regions)) = state.downcast_ref::<BlurRegions>() {
+                self.blur_regions.extend_from_slice(regions);
+            }
+        }
+    }
+
+    let mut widget = de_core::pill_region(dummy_element::<()>());
+    let mut tree = Tree::new(&widget as &dyn Widget<(), (), DummyRenderer>);
+    let renderer = DummyRenderer;
+    let node = widget
+        .layout(&mut tree, &renderer, &layout::Limits::NONE)
+        .move_to(Point::new(12.0, 6.0));
+    let mut collector = Collector::default();
+    widget.operate(&mut tree, Layout::new(&node), &renderer, &mut collector);
+
+    assert_eq!(collector.input_count, 1);
+    assert_eq!(
+        collector.blur_regions,
+        vec![BlurRegion {
+            x: 12,
+            y: 6,
+            width: 10,
+            height: 10,
+        }]
+    );
+
+    // Rounded blur_radius emits inset scanline strips narrower at top/bottom than full width.
+    let mut rounded = de_core::pill_region(dummy_element::<()>()).blur_radius(999.0);
+    let mut tree = Tree::new(&rounded as &dyn Widget<(), (), DummyRenderer>);
+    let node = layout::Node::new(Size::new(100.0, 20.0)).move_to(Point::new(0.0, 0.0));
+    let mut rounded_collector = Collector::default();
+    rounded.operate(&mut tree, Layout::new(&node), &renderer, &mut rounded_collector);
+
+    assert!(rounded_collector.blur_regions.len() > 1);
+    let first = rounded_collector.blur_regions.first().unwrap();
+    let last = rounded_collector.blur_regions.last().unwrap();
+    assert!(first.width < 100 && first.x > 0);
+    assert!(last.width < 100 && last.x > 0);
+    assert_eq!(first.width, last.width);
+}
+
+#[test]
+fn multi_monitor_registry_hotplug_duplication_and_unplug_cleanup() {
+    use de_core::{MonitorAction, MonitorInfo, Monitors};
+
+    let spawned_names = Arc::new(std::sync::Mutex::new(Vec::<(String, u32, u32)>::new()));
+    let spawned_cb = Arc::clone(&spawned_names);
+
+    let (mut app, _) = ShellApp::<(), DummyRenderer>::boot(move |_store, ctx| {
+        ctx.open_on_all_monitors(move |monitor, _store| {
+            spawned_cb
+                .lock()
+                .unwrap()
+                .push((monitor.name.clone(), monitor.width(), monitor.height()));
+            (
+                layer_settings(Anchor::Top | Anchor::Left | Anchor::Right, LayerSize::fill_width(40)),
+                SizingMode::Fixed,
+                WindowBuilder::<(), (), (), DummyRenderer>::new(())
+                    .view(|_, _| dummy_element())
+                    .build(),
+            )
+        });
+    });
+
+    assert_eq!(app.window_count(), 0);
+    assert!(app.monitors().is_empty());
+
+    // Monitor 1 connects -> duplicated bar spawns on DP-1.
+    let mon1 = MonitorInfo::new_headless(1, "DP-1", Size::new(2560, 1440));
+    assert_eq!(
+        ShellApp::<(), DummyRenderer>::redraw_scope(&MonitorAction::Added(mon1.clone()).into()),
+        Scope::All
+    );
+    let _ = app.update(MonitorAction::Added(mon1.clone()).into());
+    assert_eq!(app.monitors().len(), 1);
+    assert_eq!(app.window_count(), 1);
+    assert_eq!(
+        app.store()
+            .get::<Monitors>()
+            .and_then(|m| m.by_name("DP-1"))
+            .map(|m| (m.width(), m.height())),
+        Some((2560, 1440))
+    );
+
+    // Monitor 2 hot-plugs -> duplicated bar spawns on HDMI-A-1 as well.
+    let mon2 = MonitorInfo::new_headless(2, "HDMI-A-1", Size::new(1920, 1080));
+    let _ = app.update(MonitorAction::Added(mon2).into());
+    assert_eq!(app.monitors().len(), 2);
+    assert_eq!(app.window_count(), 2);
+
+    // Updating Monitor 2 refreshes dimensions without duplicating again.
+    let mon2_updated = MonitorInfo::new_headless(2, "HDMI-A-1", Size::new(1920, 1200));
+    let _ = app.update(MonitorAction::Updated(mon2_updated).into());
+    assert_eq!(app.window_count(), 2);
+    assert_eq!(
+        app.monitors().get(2).map(|m| (m.width(), m.height())),
+        Some((1920, 1200))
+    );
+
+    // Single-monitor window pinned to DP-1 only spawns once.
+    let mut ctx = ShellCtx::<(), DummyRenderer>::new(window::Id::unique());
+    let single_id = ctx.open_layer_on(
+        &mon1,
+        layer_settings(Anchor::Top | Anchor::Right, LayerSize::px(300, 200)),
+        SizingMode::Fixed,
+        WindowBuilder::<(), (), (), DummyRenderer>::new(())
+            .view(|_, _| dummy_element())
+            .build(),
+    );
+    let _ = app.apply_cmds(ctx.take_cmds());
+    assert_eq!(app.window_count(), 3);
+    assert!(app.contains_window(single_id));
+
+    // Monitor 2 unplugs -> removes Monitor 2 and its duplicated bar, keeping DP-1's bar + single window.
+    let _ = app.update(MonitorAction::Removed(2).into());
+    assert_eq!(app.monitors().len(), 1);
+    assert_eq!(app.window_count(), 2);
+    assert!(app.contains_window(single_id));
+
+    assert_eq!(
+        *spawned_names.lock().unwrap(),
+        vec![
+            ("DP-1".to_string(), 2560, 1440),
+            ("HDMI-A-1".to_string(), 1920, 1080),
+        ]
+    );
+}
+
+#[test]
+fn monitor_filter_whitelist_and_blacklist() {
+    use de_core::{MonitorAction, MonitorFilter, MonitorInfo};
+
+    let only_spawned = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let except_spawned = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let only_cb = Arc::clone(&only_spawned);
+    let except_cb = Arc::clone(&except_spawned);
+
+    let (mut app, _) = ShellApp::<(), DummyRenderer>::boot(move |_store, ctx| {
+        ctx.open_on_monitors(MonitorFilter::only(["DP-1"]), move |monitor, _store| {
+            only_cb.lock().unwrap().push(monitor.name.clone());
+            (
+                layer_settings(Anchor::Top, LayerSize::fill_width(36)),
+                SizingMode::Fixed,
+                WindowBuilder::<(), (), (), DummyRenderer>::new(())
+                    .view(|_, _| dummy_element())
+                    .build(),
+            )
+        });
+
+        ctx.open_on_monitors(
+            MonitorFilter::except(["HDMI-A-1"]),
+            move |monitor, _store| {
+                except_cb.lock().unwrap().push(monitor.name.clone());
+                (
+                    layer_settings(Anchor::Bottom, LayerSize::fill_width(36)),
+                    SizingMode::Fixed,
+                    WindowBuilder::<(), (), (), DummyRenderer>::new(())
+                        .view(|_, _| dummy_element())
+                        .build(),
+                )
+            },
+        );
+    });
+
+    let _ = app.update(
+        MonitorAction::Added(MonitorInfo::new_headless(1, "DP-1", Size::new(2560, 1440))).into(),
+    );
+    let _ = app.update(
+        MonitorAction::Added(MonitorInfo::new_headless(
+            2,
+            "HDMI-A-1",
+            Size::new(1920, 1080),
+        ))
+        .into(),
+    );
+    let _ = app.update(
+        MonitorAction::Added(MonitorInfo::new_headless(
+            3,
+            "eDP-1",
+            Size::new(1920, 1200),
+        ))
+        .into(),
+    );
+
+    assert_eq!(*only_spawned.lock().unwrap(), vec!["DP-1"]);
+    assert_eq!(*except_spawned.lock().unwrap(), vec!["DP-1", "eDP-1"]);
+    assert_eq!(app.window_count(), 3);
 }

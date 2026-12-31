@@ -8,6 +8,8 @@ use super::WindowCmd;
 use crate::ErasedWindow;
 use crate::layer::SizingMode;
 use crate::message::ShellAction;
+use crate::monitor::{MonitorFilter, MonitorInfo, PerMonitorSpec};
+use crate::store::SharedStore;
 
 pub struct ShellCtx<Theme, Renderer> {
     current: WindowId,
@@ -56,6 +58,54 @@ impl<Theme, Renderer> ShellCtx<Theme, Renderer> {
             sizing,
         });
         id
+    }
+
+    /// Opens a layer surface pinned to a single specific monitor.
+    pub fn open_layer_on(
+        &mut self,
+        monitor: &MonitorInfo,
+        mut settings: NewLayerShellSettings,
+        sizing: SizingMode,
+        window: Box<dyn ErasedWindow<Theme, Renderer>>,
+    ) -> WindowId {
+        settings.output_option = monitor.output_option();
+        self.open_layer(settings, sizing, window)
+    }
+
+    /// Registers a layer surface factory that duplicates onto every connected monitor
+    /// and automatically spawns on any newly hot-plugged monitor.
+    pub fn open_on_all_monitors(
+        &mut self,
+        factory: impl Fn(
+            &MonitorInfo,
+            &SharedStore,
+        ) -> (
+            NewLayerShellSettings,
+            SizingMode,
+            Box<dyn ErasedWindow<Theme, Renderer>>,
+        ) + 'static,
+    ) {
+        self.open_on_monitors(MonitorFilter::All, factory);
+    }
+
+    /// Registers a layer surface factory that duplicates onto every connected and
+    /// hot-plugged monitor matching `filter` (`MonitorFilter::only` / `MonitorFilter::except`).
+    pub fn open_on_monitors(
+        &mut self,
+        filter: MonitorFilter,
+        factory: impl Fn(
+            &MonitorInfo,
+            &SharedStore,
+        ) -> (
+            NewLayerShellSettings,
+            SizingMode,
+            Box<dyn ErasedWindow<Theme, Renderer>>,
+        ) + 'static,
+    ) {
+        self.cmds
+            .push(WindowCmd::RegisterPerMonitor(PerMonitorSpec::with_filter(
+                filter, factory,
+            )));
     }
 
     pub fn set_layout(&mut self, id: WindowId, anchor: Anchor, size: LayerSize) {

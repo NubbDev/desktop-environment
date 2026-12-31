@@ -9,7 +9,7 @@
 
 | Crate | Kind | Responsibility | Strict Boundary |
 | --- | --- | --- | --- |
-| `crates/de-ui` | lib | Pure UI widgets, spring motion presets, surface interpolation, Wayland-free content measurement (`Measure`, `FindBounds`). | **No** `iced_exwlshell`, Wayland, or IPC dependencies. All widgets are generic over `Renderer: iced_core::Renderer` for headless `UserInterface` testing. |
+| `crates/de-ui` | lib | Pure UI widgets (`Interactive`, `Reveal`, `Measure`, `FindBounds`), spring motion presets, surface interpolation, and `tokens` (`Palette`, `Spacing`, `Radii`, `Typography`). | **No** `iced_exwlshell`, Wayland, or IPC dependencies. All widgets are generic over `Renderer: iced_core::Renderer` for headless `UserInterface` testing. |
 | `crates/de-core` | lib | Dynamic multi-window runtime (`ShellApp`, `ShellRunner`), type-erased window registry (`ErasedWindow`, `TypedWindow`, `WindowBuilder`), `SharedStore`, `ShellCtx`/`WindowCmd`, `LayerMeta`/`SizingMode`, explicit `RootMsg` (`WindowAction`, `ShellAction`, `StoreChanged`), and Wayland layer-shell orchestration (`iced_exwlshell` 0.21.4). | Free of `iced_widget` (uses an internal zero-sized `Empty` fallback widget). |
 | `crates/playground` | bin | Fast live Wayland verification harness consuming `de-core` and `de-ui`. | No production shell features. |
 
@@ -22,8 +22,7 @@ In `iced_exwlshell` 0.21.4 (`handle_normal_dispatch`):
 Therefore:
 1. **Tier 1 (60–144 Hz micro-interactions & springs):** Live inside `de-ui` custom widgets using private `Widget::Tree` state (`Animated<f32>`), `Event::Window(window::Event::RedrawRequested(now))`, and `shell.request_redraw()`. They emit **zero** messages per frame, stop requesting redraws as soon as springs settle (0% idle CPU), and never call `shell.invalidate_layout()` for paint-only properties.
 2. **Tier 2 (Discrete state transitions & cross-window sync):** Routed through `RootMsg`:
-   - `RootMsg::Window(WindowAction::Message(id, erased))` -> `Scope::Window(id)`
-   - `RootMsg::StoreChanged` -> `Scope::All`
+   - `RootMsg::Window(WindowAction::Message(_, _))` & `RootMsg::StoreChanged` -> `Scope::All` *(because `iced_exwlshell` 0.21.4 calls `extract_all()` and rebuilds every open window whenever `messages` is non-empty, resetting `last_status: Option<Status>` to `None` on standard `iced_widget`s like `pick_list` and `button`; scoping to `Scope::Window(id)` leaves other windows with `last_status == None`, silently breaking their hover/open redraws until another message forces a redraw)*
    - `RootMsg::Shell(ShellAction::RedrawWindow { id })` -> `Scope::Window(id)`
    - `RootMsg::Window(WindowAction::Resized | Closed)` and other `RootMsg::Shell(_)` actions -> `Scope::None`
 
@@ -37,8 +36,19 @@ Therefore:
 ## Surface Sizing Modes (`SizingMode`)
 
 - **`SizingMode::Fixed`**: Static layer size (bars, docks). No `Measure` wrapper.
-- **`SizingMode::AutoResize { max_size }`**: `ShellApp::view` wraps the window's element in `de_ui::measure(...)` with optional `max_size` and `.on_resize(...)`. `LayerMeta::record_resize` deduplicates against `last_size` and converts via `Extent::try_px` before emitting `ShellAction::LayoutChange`.
-- **`SizingMode::MaxBoundsInputRegion { max_size }`**: Allocates the Wayland surface at `max_size` up front so animated floating shells never spam `LayoutChange` at 60–144 Hz; pointer hit-testing is updated via `ShellAction::SetInputRegion` (or `iced_exwlshell::InputRegionActions`).
+- **`SizingMode::AutoResize { max_size }`**: `ShellApp::view` wraps the window's element in `de_ui::measure(...)` with optional `max_size` and `.on_resize(...)`. When `max_size` is `None`, `Measure` lays out with `Limits::NONE` so surfaces grow freely to their intrinsic content size; when `Some(max)`, `Measure` caps layout to `Limits::new(Size::ZERO, max)`. `LayerMeta::record_resize` deduplicates against `last_size` and converts via `Extent::try_px` before emitting `ShellAction::LayoutChange`.
+- **`SizingMode::MaxBoundsInputRegion { max_size }`**: Allocates the Wayland surface at `max_size` up front so animated floating shells never spam `LayoutChange` at 60–144 Hz; pointer hit-testing is updated via `ShellAction::SetInputRegion` or `de_core::SurfaceRegion`.
+
+## Wayland-First / Compositor-Independent Floating Pills
+- Prefer **standard Wayland protocols** (`wlr-layer-shell`, `wl_region` input regions, `ext-background-effect-v1` blur regions) and **compositor-independent `wgpu` shadows** over WM-specific rules (e.g. Hyprland-only `layerrule`s).
+- Bars and docks use a **single transparent layer surface** with extra transparent headroom for soft `wgpu` drop shadows (e.g. `LayerSize::fill_width(54)` with `exclusive_zone = 40`).
+- Wrapping each pill in `de_core::pill_region(...)` (or `hit_region(...)`) automatically emits `InputRegionActions` (making gaps between pills click-through on every Wayland compositor) and `BlurRegions` (`ext-background-effect-v1` per-pill blur on supporting compositors) via `iced_exwlshell`'s `SurfaceRegionsCollector`.
+
+## Multi-Monitor Lifecycle (`de_core::monitor`)
+- `ShellRunner` wires `iced_exwlshell::shell::channel()` into `ExWlSettings::shell_broadcast` and `ShellApp::subscription()`, streaming `OutputAdded`, `OutputUpdated`, `OutputRemoved`, and `WindowOutputChanged` as `RootMsg::Monitor(MonitorAction)`.
+- `Monitors` is seeded automatically in `SharedStore`, so any window can query connected monitors' names, logical `width`/`height`, physical pixel dimensions, scale factor, and position (`store.get::<Monitors>()`).
+- **Duplicated surfaces (bars, docks):** Register via `ctx.open_on_all_monitors(factory)`. `ShellApp` instantiates one surface per connected monitor (automatically pinning `output_option` to that monitor), duplicates onto newly hot-plugged monitors, and closes them when a monitor disconnects.
+- **Single-monitor surfaces (launchers, OSDs, popups):** Open via `ctx.open_layer(...)` (`OutputOption::LastOutput`) or pin to a specific monitor with `ctx.open_layer_on(&monitor, ...)`.
 
 ## Verified Crate Gotchas
 

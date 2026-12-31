@@ -1,4 +1,5 @@
 use de_core::build_window;
+use de_ui::Tokens;
 use iced::widget::{button, column, pick_list, row, text};
 use iced::{Alignment, Length, Task, Theme};
 
@@ -21,43 +22,48 @@ enum SurfaceAMsg {
 pub fn build_surface_a() -> Box<dyn de_core::ErasedWindow<Theme, iced::Renderer>> {
     build_window(SurfaceAState::default())
         .view(|state, store| {
+            let t = Tokens::dark();
             let shared = store.get::<SharedState>();
             let shared_clicks = shared.map_or(0, |s| s.shared_clicks);
             let selected_mode = shared.map_or(MODES[0], |s| s.mode);
 
             let mut body = column![
-                text("Surface A — AutoResize & Overlays").size(16),
+                text("Surface A — AutoResize & Overlays").size(t.typography.title),
                 text(format!(
                     "Shared: {}  |  Local: {}",
                     shared_clicks, state.local_clicks
                 ))
-                .size(13),
+                .size(t.typography.body),
                 row![
-                    text("Mode:").size(13),
-                    pick_list(MODES, Some(selected_mode), SurfaceAMsg::ModeSelected).text_size(13),
+                    text("Mode:").size(t.typography.body),
+                    pick_list(MODES, Some(selected_mode), SurfaceAMsg::ModeSelected)
+                        .text_size(t.typography.body),
                 ]
                 .align_y(Alignment::Center)
-                .spacing(8),
+                .spacing(t.spacing.sm),
                 row![
-                    button(text(if state.expanded { "Collapse" } else { "Expand" }).size(13))
-                        .on_press(SurfaceAMsg::ToggleExpand),
-                    button(text("Sync Shared (+1)").size(13))
+                    button(
+                        text(if state.expanded { "Collapse" } else { "Expand" })
+                            .size(t.typography.body)
+                    )
+                    .on_press(SurfaceAMsg::ToggleExpand),
+                    button(text("Sync Shared (+1)").size(t.typography.body))
                         .on_press(SurfaceAMsg::IncrementShared),
-                    button(text("Local Only (+1)").size(13)).on_press(SurfaceAMsg::IncrementLocal),
+                    button(text("Local Only (+1)").size(t.typography.body))
+                        .on_press(SurfaceAMsg::IncrementLocal),
                 ]
-                .spacing(8),
+                .spacing(t.spacing.sm),
             ]
-            .spacing(10)
-            .max_width(420);
+            .spacing(t.spacing.sm);
 
             if state.expanded {
                 body = body.push(
                     text(
-                        "This paragraph tests de_ui::Measure auto-resizing and text \
-                     wrapping. Expanding or collapsing should emit a single deduplicated \
-                     LayoutChange for Surface A without repainting Surface B.",
+                        "This paragraph tests de_ui::Measure auto-resizing and two-pass \
+                         sibling-width wrapping. Expanding or collapsing emits a single \
+                         deduplicated LayoutChange for Surface A without repainting Surface B.",
                     )
-                    .size(13)
+                    .size(t.typography.body)
                     .width(Length::Fill),
                 );
             }

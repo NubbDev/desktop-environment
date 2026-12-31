@@ -1,12 +1,15 @@
+mod bar;
 mod surface_a;
 mod surface_b;
+mod surface_c;
 
 use de_core::wayland::{
     Anchor, KeyboardInteractivity, Layer, LayerSize, Margin, NewLayerShellSettings,
 };
 use de_core::{ShellRunner, SizingMode};
+use de_ui::Tokens;
 use iced::widget::container;
-use iced::{Border, Color, Element, Theme, border};
+use iced::{Border, Color, Element, Size, Theme, border};
 
 pub(crate) const MODES: &[&str] = &["Compact", "Detailed", "Verbose"];
 
@@ -17,15 +20,34 @@ pub(crate) struct SharedState {
 }
 
 fn main() -> Result<(), de_core::wayland::Error> {
+    let tokens = Tokens::one_dark_pro();
+
     ShellRunner::<Theme, iced::Renderer>::new("de-playground", |store, ctx| {
         store.insert(SharedState {
             shared_clicks: 0,
             mode: MODES[0],
         });
 
+        ctx.open_on_all_monitors(|monitor, _store| {
+            let label = format!("{} · {}x{}", monitor.name, monitor.width(), monitor.height());
+            (
+                NewLayerShellSettings {
+                    size: LayerSize::fill_width(54),
+                    layer: Layer::Top,
+                    anchor: Anchor::Top | Anchor::Left | Anchor::Right,
+                    exclusive_zone: Some(40),
+                    keyboard_interactivity: KeyboardInteractivity::None,
+                    namespace: Some(format!("de-playground-bar-{}", monitor.name)),
+                    ..Default::default()
+                },
+                SizingMode::Fixed,
+                bar::build_bar(label),
+            )
+        });
+
         ctx.open_layer(
             NewLayerShellSettings {
-                size: LayerSize::px(1, 1),
+                size: LayerSize::px(280, 180),
                 layer: Layer::Top,
                 anchor: Anchor::Top | Anchor::Right,
                 margin: Some(Margin {
@@ -34,7 +56,7 @@ fn main() -> Result<(), de_core::wayland::Error> {
                     bottom: 0,
                     left: 0,
                 }),
-                keyboard_interactivity: KeyboardInteractivity::OnDemand,
+                keyboard_interactivity: KeyboardInteractivity::None,
                 namespace: Some("de-playground-surface-a".into()),
                 ..Default::default()
             },
@@ -44,7 +66,7 @@ fn main() -> Result<(), de_core::wayland::Error> {
 
         ctx.open_layer(
             NewLayerShellSettings {
-                size: LayerSize::px(1, 1),
+                size: LayerSize::px(300, 220),
                 layer: Layer::Top,
                 anchor: Anchor::Top | Anchor::Left,
                 margin: Some(Margin {
@@ -60,11 +82,32 @@ fn main() -> Result<(), de_core::wayland::Error> {
             SizingMode::AutoResize { max_size: None },
             surface_b::build_surface_b(),
         );
+
+        ctx.open_layer(
+            NewLayerShellSettings {
+                size: LayerSize::px(360, 220),
+                layer: Layer::Top,
+                anchor: Anchor::Bottom | Anchor::Left,
+                margin: Some(Margin {
+                    top: 0,
+                    right: 0,
+                    bottom: 16,
+                    left: 16,
+                }),
+                keyboard_interactivity: KeyboardInteractivity::None,
+                namespace: Some("de-playground-surface-c".into()),
+                ..Default::default()
+            },
+            SizingMode::MaxBoundsInputRegion {
+                max_size: Size::new(360.0, 220.0),
+            },
+            surface_c::build_surface_c(),
+        );
     })
     .theme(|_, _| Some(Theme::Dark))
-    .style(|_, _| iced::theme::Style {
+    .style(move |_, _| iced::theme::Style {
         background_color: Color::TRANSPARENT,
-        text_color: Color::from_rgb(0.93, 0.94, 0.98),
+        text_color: tokens.palette.text_primary,
     })
     .antialiasing(true)
     .run()
@@ -73,14 +116,15 @@ fn main() -> Result<(), de_core::wayland::Error> {
 pub(crate) fn card<'a, M: 'a>(
     content: impl Into<Element<'a, M, Theme, iced::Renderer>>,
 ) -> Element<'a, M, Theme, iced::Renderer> {
+    let t = Tokens::one_dark_pro();
     container(content)
-        .padding(14)
-        .style(|_theme| container::Style {
-            background: Some(Color::from_rgba(0.10, 0.11, 0.16, 0.92).into()),
+        .padding(t.spacing.md)
+        .style(move |_theme| container::Style {
+            background: Some(t.palette.surface_base.into()),
             border: Border {
-                color: Color::from_rgba(1.0, 1.0, 1.0, 0.14),
+                color: t.palette.border_subtle,
                 width: 1.0,
-                radius: border::Radius::from(14.0),
+                radius: border::Radius::from(t.radii.card),
             },
             ..Default::default()
         })

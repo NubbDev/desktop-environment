@@ -1,11 +1,13 @@
 use iced_core::window;
 
-use super::{ErasedMsg, ShellAction, WindowAction};
+use super::{ErasedMsg, MonitorAction, ShellAction, WindowAction};
 
 #[derive(Debug)]
 pub enum RootMsg {
     /// Per-window messages, auto-resize notifications, and close events.
     Window(WindowAction),
+    /// Monitor connection, update, disconnect, and window-output tracking events.
+    Monitor(MonitorAction),
     /// Signals a cross-window `SharedStore` change (redraw `Scope::All`).
     StoreChanged,
     /// Explicit Wayland / `iced_exwlshell` action converted via `TryInto<ExWlShellCustomActionWithId>`.
