@@ -1,6 +1,26 @@
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
 
+/// Type-indexed singleton store shared across all open windows in a [`crate::ShellApp`].
+///
+/// [`crate::Monitors`] and [`crate::ImageCache`] are seeded automatically when the runtime
+/// boots. Application code can store any `'static` state (theme settings, media snapshots,
+/// counters) and call [`crate::ShellCtx::mark_store_changed`] after mutating it.
+///
+/// # Example
+/// ```rust
+/// use de_core::SharedStore;
+///
+/// #[derive(Default)]
+/// struct Volume(f32);
+///
+/// let mut store = SharedStore::new();
+/// store.insert(Volume(0.75));
+/// assert_eq!(store.get::<Volume>().unwrap().0, 0.75);
+///
+/// store.get_mut::<Volume>().unwrap().0 = 0.5;
+/// assert_eq!(store.get::<Volume>().unwrap().0, 0.5);
+/// ```
 #[derive(Default)]
 pub struct SharedStore {
     values: HashMap<TypeId, Box<dyn Any>>,

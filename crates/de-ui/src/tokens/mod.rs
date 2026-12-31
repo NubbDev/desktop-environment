@@ -7,6 +7,22 @@ pub use spacing::{Radii, Spacing};
 pub use typography::Typography;
 
 /// Unified design token bundle for desktop shell surfaces.
+///
+/// Combines a semantic [`Palette`], a 4 px [`Spacing`] grid, [`Radii`] corner presets,
+/// and a [`Typography`] size ramp.
+///
+/// # Example
+/// ```rust
+/// use de_ui::{Palette, Tokens};
+///
+/// // Use your One Dark Pro palette with 65% glassy surface opacity:
+/// let tokens = Tokens::one_dark_pro().surface_alpha(0.65);
+/// assert_eq!(tokens.palette.surface_base.a, 0.65);
+///
+/// // Or pick any other built-in coding palette:
+/// let mocha = Tokens::with_palette(Palette::catppuccin_mocha());
+/// assert_eq!(mocha.palette, Palette::catppuccin_mocha());
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Tokens {
     pub palette: Palette,

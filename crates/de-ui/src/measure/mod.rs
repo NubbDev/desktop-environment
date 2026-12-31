@@ -14,7 +14,24 @@ pub use bound::FindBounds;
 pub use state::State;
 
 /// Wraps floating shell content to measure its natural bounds without breaking
-/// event forwarding, overlays, or finite-bound wrapping.
+/// event forwarding, overlays, or cursor interactions.
+///
+/// - When [`Measure::max_size`] is omitted, layout runs under `Limits::NONE` so floating
+///   surfaces can grow freely to fit their intrinsic content.
+/// - When [`Measure::max_size`] is set, layout is capped to `Limits::new(Size::ZERO, max)`
+///   so wrapping text and `Length::Fill` children stay bounded.
+/// - [`Measure::on_resize`] rounds with `ceil()`, rejects zero/non-finite dimensions, and
+///   deduplicates so it only publishes when the integer logical size actually changes.
+///
+/// # Example
+/// ```rust,ignore
+/// use de_ui::measure;
+/// use iced::Size;
+///
+/// let measured = measure(content)
+///     .max_size(Size::new(400.0, 500.0))
+///     .on_resize(|size| MyMsg::Resized(size));
+/// ```
 pub struct Measure<'a, Message, Theme, Renderer> {
     id: Option<widget::Id>,
     content: Element<'a, Message, Theme, Renderer>,

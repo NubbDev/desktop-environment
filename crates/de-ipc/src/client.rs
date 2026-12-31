@@ -9,6 +9,23 @@ use crate::error::IpcError;
 use crate::path::socket_path;
 
 /// Client connection to a daemon's [`crate::IpcServer`] Unix socket.
+///
+/// Supports one-shot request/reply ([`IpcClient::request`]), fire-and-forget sends
+/// ([`IpcClient::send`]), and streaming reads ([`IpcClient::recv`]).
+///
+/// # Example
+/// ```rust,no_run
+/// use de_ipc::{IpcClient, ShellCommand, ShellReply};
+///
+/// # async fn toggle_launcher() -> Result<(), de_ipc::IpcError> {
+/// let mut client = IpcClient::connect_service("shell").await?;
+/// let reply: ShellReply = client
+///     .request(&ShellCommand::ToggleSurface { name: "launcher".into() })
+///     .await?;
+/// assert_eq!(reply, ShellReply::Ok);
+/// # Ok(())
+/// # }
+/// ```
 pub struct IpcClient {
     stream: UnixStream,
 }

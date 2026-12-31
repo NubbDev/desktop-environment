@@ -10,6 +10,30 @@ use crate::window::{
     BootHook, ErasedWindow, SubHook, TitleHook, TypedWindow, UpdateHook, ViewHook,
 };
 
+/// Fluent builder that constructs a type-erased [`ErasedWindow`] from a private
+/// `(State, Message)` pair.
+///
+/// Prefer [`build_window()`] so Rust can infer `State`, `Message`, `Theme`, and `Renderer`
+/// from your closures without turbofish annotations.
+///
+/// # Example
+/// ```rust,ignore
+/// use de_core::build_window;
+/// use iced::widget::{button, text};
+/// use iced::Task;
+///
+/// #[derive(Default)]
+/// struct Counter(u32);
+/// enum Msg { Inc }
+///
+/// let window = build_window(Counter::default())
+///     .view(|state, _store| button(text(state.0)).on_press(Msg::Inc).into())
+///     .on_update(|state, Msg::Inc, _store, _ctx| {
+///         state.0 += 1;
+///         Task::none()
+///     })
+///     .build();
+/// ```
 pub struct WindowBuilder<S, M, Theme, Renderer> {
     state: S,
     boot_fn: Option<BootHook<S, M, Theme, Renderer>>,

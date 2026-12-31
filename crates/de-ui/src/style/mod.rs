@@ -12,7 +12,22 @@ pub enum InteractionState {
     Pressed,
 }
 
-/// Background and border styling for an animated surface.
+/// Background and border styling for an animated surface (such as [`crate::Interactive`]).
+///
+/// All interpolation helpers ([`lerp_color`], [`lerp_border`], [`lerp_surface_style`])
+/// clamp `t` to `0.0..=1.0` so spring overshoot never produces invalid RGBA channels or
+/// negative border widths/radii.
+///
+/// # Example
+/// ```rust
+/// use de_ui::{InteractionState, Palette};
+///
+/// let palette = Palette::one_dark_pro();
+/// let subtle = palette
+///     .interactive_surface(InteractionState::Hovered, None, 10.0)
+///     .background_alpha(0.25);
+/// assert_eq!(subtle.background.a, 0.25);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SurfaceStyle {
     pub background: Color,

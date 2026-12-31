@@ -5,7 +5,7 @@ use iced_core::{
     widget::{self, Operation, operation},
 };
 
-/// Optional `Operation` query to pull a [`Measure`] widget's bounds on demand.
+/// Optional `Operation` query to pull a [`super::Measure`] widget's bounds on demand.
 pub struct FindBounds {
     target: widget::Id,
     found: Option<Rectangle>,

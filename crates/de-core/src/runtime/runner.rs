@@ -15,8 +15,25 @@ type ThemeResolver<Theme, Renderer> =
     Box<dyn Fn(&ShellApp<Theme, Renderer>, window::Id) -> Option<Theme>>;
 type StyleResolver<Theme, Renderer> = Box<dyn Fn(&ShellApp<Theme, Renderer>, &Theme) -> Appearance>;
 
-/// Builder wiring [`ShellApp`] onto `iced_exwlshell::daemon` with `StartMode::Background`
-/// and `keep_compositor_alive = true`.
+/// Builder wiring [`ShellApp`] onto `iced_exwlshell::daemon` with `StartMode::Background`,
+/// `keep_compositor_alive = true`, multi-monitor `shell_broadcast`, and `redraw_scope`.
+///
+/// # Example
+/// ```rust,ignore
+/// use de_core::{ShellRunner, SizingMode};
+/// use iced::{Color, Theme};
+///
+/// ShellRunner::<Theme, iced::Renderer>::new("my-shell", |store, ctx| {
+///     ctx.open_on_all_monitors(|monitor, _store| (settings, SizingMode::Fixed, build_bar()));
+/// })
+/// .theme(|_, _| Some(Theme::Dark))
+/// .style(|_, _| iced::theme::Style {
+///     background_color: Color::TRANSPARENT,
+///     text_color: Color::WHITE,
+/// })
+/// .antialiasing(true)
+/// .run()?;
+/// ```
 pub struct ShellRunner<Theme, Renderer> {
     namespace: String,
     init: BootInitFn<Theme, Renderer>,

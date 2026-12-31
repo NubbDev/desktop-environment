@@ -9,6 +9,29 @@ use crate::error::IpcError;
 use crate::path::socket_path;
 
 /// Unix-domain socket server owned by a single daemon (e.g. `de-shell`, `de-audio`, `de-wallpaper`).
+///
+/// Automatically creates parent directories, probes existing socket files so a running
+/// daemon is never stomped (returning [`IpcError::AlreadyRunning`]), cleans up stale
+/// leftover socket files, and removes its socket file on `Drop`.
+///
+/// # Example
+/// ```rust,no_run
+/// use de_ipc::{IpcServer, ShellCommand, ShellReply};
+///
+/// # async fn serve() -> Result<(), de_ipc::IpcError> {
+/// let server = IpcServer::bind_service("shell").await?;
+/// loop {
+///     let mut conn = server.accept().await?;
+///     while let Some(cmd) = conn.recv::<ShellCommand>().await? {
+///         let reply = match cmd {
+///             ShellCommand::Ping => ShellReply::Pong,
+///             _ => ShellReply::Ok,
+///         };
+///         conn.send(&reply).await?;
+///     }
+/// }
+/// # }
+/// ```
 pub struct IpcServer {
     path: PathBuf,
     listener: UnixListener,

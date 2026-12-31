@@ -13,6 +13,21 @@ use crate::message::ShellAction;
 use crate::monitor::{MonitorFilter, MonitorInfo, PerMonitorSpec};
 use crate::store::SharedStore;
 
+/// Per-window command buffer passed into `on_boot` and `on_update` hooks.
+///
+/// Commands pushed onto `ShellCtx` are drained and applied by [`crate::ShellApp`] immediately
+/// after the hook returns (including recursively draining commands emitted by newly opened
+/// windows' `on_boot` hooks).
+///
+/// # Example
+/// ```rust,ignore
+/// // Inside `on_update(|state, msg, store, ctx| ...)`:
+/// ctx.fetch_image("https://example.com/album.jpg");
+/// ctx.open_on_monitors(MonitorFilter::except(["HDMI-A-1"]), |monitor, _store| {
+///     (settings, SizingMode::Fixed, build_bar(monitor.name.clone()))
+/// });
+/// ctx.mark_store_changed();
+/// ```
 pub struct ShellCtx<Theme, Renderer> {
     current: WindowId,
     cmds: Vec<WindowCmd<Theme, Renderer>>,

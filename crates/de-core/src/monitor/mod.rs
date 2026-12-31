@@ -8,7 +8,19 @@ use iced_core::window;
 pub use info::MonitorInfo;
 pub use spec::{MonitorFilter, PerMonitorSpec};
 
-/// Registry of connected Wayland monitors stored in [`crate::SharedStore`].
+/// Registry of connected Wayland monitors stored automatically in [`crate::SharedStore`].
+///
+/// Updated live as monitors connect, change mode/scale, or disconnect. Any window can read
+/// `store.get::<Monitors>()` in `view()` or `on_update()` to inspect screen names and sizes.
+///
+/// # Example
+/// ```rust,ignore
+/// if let Some(monitors) = store.get::<de_core::Monitors>() {
+///     if let Some(dp1) = monitors.by_name("DP-1") {
+///         let (w, h) = (dp1.width(), dp1.height());
+///     }
+/// }
+/// ```
 #[derive(Debug, Default, Clone)]
 pub struct Monitors {
     by_id: BTreeMap<u32, MonitorInfo>,

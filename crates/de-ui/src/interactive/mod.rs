@@ -21,7 +21,28 @@ use state::State;
 
 pub type StyleFn<'a, Theme> = Box<dyn Fn(&Theme, InteractionState) -> SurfaceStyle + 'a>;
 
-/// Wraps any element with `Widget::Tree`-isolated hover and press animations.
+/// Wraps any element with `Widget::Tree`-isolated hover and press spring animations.
+///
+/// Animations run purely inside private widget state via `RedrawRequested` and
+/// `shell.request_redraw()`—emitting **zero** messages per frame, never invalidating layout,
+/// and dropping to 0% idle CPU once springs settle.
+///
+/// # Example
+/// ```rust,ignore
+/// use de_ui::{Tokens, interactive, snappy};
+/// use iced::widget::text;
+/// use iced::Padding;
+///
+/// let t = Tokens::one_dark_pro();
+/// let pill = interactive(text("Click me").size(t.typography.body))
+///     .padding(Padding::from([t.spacing.sm, t.spacing.md]))
+///     .hover_mode(snappy())
+///     .press_mode(snappy())
+///     .on_press(MyMsg::Clicked)
+///     .style(move |_theme, state| {
+///         t.palette.interactive_surface(state, Some(t.palette.accent), t.radii.pill)
+///     });
+/// ```
 pub struct Interactive<'a, Message, Theme, Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
     width: Length,

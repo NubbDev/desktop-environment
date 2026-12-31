@@ -30,7 +30,27 @@ pub enum CollapseAxis {
     Horizontal,
 }
 
-/// `Widget::Tree`-driven mount/exit transition wrapper for popups, OSDs, and drawers.
+/// `Widget::Tree`-driven mount/exit transition wrapper for popups, OSDs, notifications,
+/// and collapsible drawers.
+///
+/// - [`CollapseAxis::None`] is strictly paint-only (clips and slides via `start_layer` /
+///   `start_transformation` without ever calling `shell.invalidate_layout()`).
+/// - [`CollapseAxis::Vertical`] / [`CollapseAxis::Horizontal`] smoothly animate layout size
+///   inside a pre-allocated surface (e.g. `SizingMode::MaxBoundsInputRegion`).
+/// - Pointer input is blocked while hidden or exiting, and [`Reveal::on_hidden`] fires once
+///   after an exit transition settles (cancelling automatically if re-shown mid-exit).
+///
+/// # Example
+/// ```rust,ignore
+/// use de_ui::{CollapseAxis, reveal, smooth};
+/// use iced::Vector;
+///
+/// let drawer = reveal(state.open, drawer_content)
+///     .mode(smooth())
+///     .slide(Vector::new(0.0, -12.0))
+///     .collapse(CollapseAxis::None)
+///     .on_hidden(MyMsg::Closed);
+/// ```
 pub struct Reveal<'a, Message, Theme, Renderer> {
     visible: bool,
     content: Element<'a, Message, Theme, Renderer>,

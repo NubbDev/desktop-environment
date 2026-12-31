@@ -13,12 +13,26 @@ pub use fetch::{disk_path_for, url_hash_hex};
 
 use entry::ImageEntry;
 
-/// Shared deduplicating image cache stored in [`crate::SharedStore`].
+/// Shared deduplicating image cache stored automatically in [`crate::SharedStore`].
 ///
-/// - Deduplicates concurrent/repeated requests for the same URL.
-/// - Checks hashed on-disk cache before fetching over HTTP(S).
+/// - Deduplicates concurrent and repeated requests for the same URL across all windows.
+/// - Checks local `file://` paths and hashed on-disk cache (`$XDG_CACHE_HOME/de-shell/images`)
+///   before fetching over HTTP(S).
 /// - Evicts stale in-memory entries by TTL + LRU cap, and stale disk files by disk TTL.
-/// - Provides a built-in blank fallback [`Handle`] for loading, missing, or offline states.
+/// - Provides a built-in blank fallback [`Handle`] via [`ImageCache::get_or_placeholder`]
+///   for loading, missing, or offline states.
+///
+/// # Example
+/// ```rust
+/// use de_core::{ImageCache, ImageCacheConfig};
+///
+/// let mut cache = ImageCache::new(ImageCacheConfig::memory_only());
+/// let placeholder = cache.get_or_placeholder("https://example.com/cover.png");
+/// assert_eq!(placeholder, cache.placeholder());
+///
+/// let ready = cache.insert_bytes("https://example.com/cover.png", vec![1, 2, 3]);
+/// assert_eq!(cache.get_or_placeholder("https://example.com/cover.png"), ready);
+/// ```
 #[derive(Debug)]
 pub struct ImageCache {
     config: ImageCacheConfig,

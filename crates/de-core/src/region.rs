@@ -14,6 +14,18 @@ use iced_exwlshell::{BlurRegions, InputRegionActions, IntoRegionAction};
 /// `wl_region` (`InputRegionActions`) and/or `ext-background-effect-v1` blur rect (`BlurRegions`).
 ///
 /// Any area of the surface *not* covered by a `SurfaceRegion` stays click-through.
+///
+/// # Example
+/// ```rust,ignore
+/// use de_core::{hit_region, pill_region};
+/// use de_ui::Tokens;
+///
+/// let t = Tokens::one_dark_pro();
+/// // Clickable + rounded compositor blur region:
+/// let bar_pill = pill_region(content).blur_radius(t.radii.pill);
+/// // Clickable-only region (e.g. inside a MaxBoundsInputRegion card):
+/// let card = hit_region(card_content);
+/// ```
 pub struct SurfaceRegion<'a, Message, Theme, Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
     input: bool,
