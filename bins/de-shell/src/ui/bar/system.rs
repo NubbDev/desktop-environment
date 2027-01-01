@@ -1,14 +1,14 @@
 use de_core::SharedStore;
 use de_services::SystemState;
 use de_ui::icons::system::{CpuIcon, GpuIcon, MemoryIcon};
-use de_ui::{Icon, interactive, measure, snappy};
+use de_ui::{Icon, Tokens, interactive, measure, snappy};
 use iced::alignment::Vertical;
 use iced::font::Weight;
 use iced::widget::text::{self, Shaping, Wrapping};
 use iced::widget::{self, Row};
-use iced::{Color, Element, Padding, Theme};
+use iced::{Color, Element, Padding, Theme, color};
 
-use crate::ui::style::{PILL_RADIUS, PURPLE, font_with_weight, pill_box, tokens};
+use crate::ui::style::{PILL_RADIUS, font_with_weight, pill_box, tokens};
 
 /// Renders the CPU / RAM / GPU status pill; clicking opens the anchored `SystemPanel` popup.
 pub(crate) fn system_pill<'a, M: Clone + 'a>(
@@ -26,9 +26,9 @@ pub(crate) fn system_pill<'a, M: Clone + 'a>(
     let stats = Row::new()
         .spacing(6)
         .align_y(Vertical::Center)
-        .push(stat_text(CpuIcon, cpu_pct))
-        .push(stat_text(MemoryIcon, mem_pct))
-        .push(stat_text(GpuIcon, gpu_pct));
+        .push(stat_text(CpuIcon, cpu_pct, &t))
+        .push(stat_text(MemoryIcon, mem_pct, &t))
+        .push(stat_text(GpuIcon, gpu_pct, &t));
 
     let clickable = interactive(stats)
         .padding(Padding::ZERO)
@@ -37,14 +37,20 @@ pub(crate) fn system_pill<'a, M: Clone + 'a>(
         .on_press(on_press)
         .style(move |_theme, interaction| {
             t.palette
-                .ghost_surface(interaction, Some(PURPLE), PILL_RADIUS)
+                .ghost_surface(interaction, Some(t.palette.text_primary), PILL_RADIUS)
         });
 
-    measure(pill_box(PURPLE, clickable)).id(pill_id).into()
+    measure(pill_box(t.palette.text_primary, clickable))
+        .id(pill_id)
+        .into()
 }
 
-fn stat_text<'a, M: 'a>(icon: impl Icon, pct: f32) -> Element<'a, M, Theme, iced::Renderer> {
-    let color = Some(color_for_usage(pct));
+fn stat_text<'a, M: 'a>(
+    icon: impl Icon,
+    pct: f32,
+    t: &Tokens,
+) -> Element<'a, M, Theme, iced::Renderer> {
+    let color = Some(color_for_usage(pct, t));
     text::Text::new(format!("{icon} {pct:.0}%"))
         .font(font_with_weight(Weight::Bold))
         .size(16)
@@ -54,13 +60,16 @@ fn stat_text<'a, M: 'a>(icon: impl Icon, pct: f32) -> Element<'a, M, Theme, iced
         .into()
 }
 
-pub(super) fn color_for_usage(pct: f32) -> Color {
-    let t = tokens();
-    if pct >= 80.0 {
+pub(super) fn color_for_usage(pct: f32, t: &Tokens) -> Color {
+    if pct >= 90.0 {
+        color!(0xbe5046)
+    } else if pct >= 80.0 {
         t.palette.danger
+    } else if pct >= 70.0 {
+        color!(0xd19a66)
     } else if pct >= 50.0 {
         t.palette.warning
     } else {
-        PURPLE
+        t.palette.text_primary
     }
 }

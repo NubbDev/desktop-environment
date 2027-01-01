@@ -1,14 +1,14 @@
 use de_core::{ErasedWindow, build_window};
 use de_services::SystemState;
-use de_ui::{marquee, split_text};
+use de_ui::{Tokens, animated_progress_bar, marquee};
 use iced::alignment::Vertical;
 use iced::font::Weight;
-use iced::widget::text::{self, Alignment, Wrapping};
-use iced::widget::{Column, progress_bar, row, space, stack};
+use iced::widget::text::{self, Wrapping};
+use iced::widget::{Column, row, space};
 use iced::{Border, Color, Element, Length, Theme};
 
 use crate::ui::bar::system::color_for_usage;
-use crate::ui::style::{PILL_RADIUS, PURPLE, font_with_weight, panel_box, tokens};
+use crate::ui::style::{PILL_RADIUS, font_with_weight, panel_box, tokens};
 
 pub(super) const PANEL_WIDTH: u32 = 330;
 pub(super) const PANEL_HEIGHT: u32 = 290;
@@ -20,8 +20,9 @@ struct SystemPanelState;
 /// Builds the anchored `xdg_popup` displaying detailed CPU, Memory, GPU, and Network metrics
 /// with `SplitText` contrast-inverting progress bars.
 pub(super) fn build_system_panel() -> Box<dyn ErasedWindow<Theme, iced::Renderer>> {
+    let t = tokens();
     build_window(SystemPanelState)
-        .view(|_state, store| {
+        .view(move |_state, store| {
             let sys = store.get::<SystemState>().cloned().unwrap_or_default();
 
             let cpu_pct = sys.cpu.usage * 100.0;
@@ -41,12 +42,13 @@ pub(super) fn build_system_panel() -> Box<dyn ErasedWindow<Theme, iced::Renderer
 
             let body = Column::new()
                 .spacing(10)
-                .push(header_row("System Monitor", &sys.network.interface))
+                .push(header_row("System Monitor", &sys.network.interface, t))
                 .push(metric_section(
                     "CPU",
                     cpu_title,
                     format!("{cpu_pct:.0}%  ·  {}", sys.cpu.speed_formatted()),
                     cpu_pct,
+                    t,
                 ))
                 .push(metric_section(
                     "Memory",
@@ -57,6 +59,7 @@ pub(super) fn build_system_panel() -> Box<dyn ErasedWindow<Theme, iced::Renderer
                         sys.memory.total_formatted()
                     ),
                     mem_pct,
+                    t,
                 ))
                 .push(metric_section(
                     "GPU",
@@ -67,22 +70,26 @@ pub(super) fn build_system_panel() -> Box<dyn ErasedWindow<Theme, iced::Renderer
                         sys.gpu.vram_total_formatted()
                     ),
                     gpu_pct,
+                    t,
                 ))
-                .push(network_section(&sys));
+                .push(network_section(&sys, t));
 
-            panel_box(PURPLE, body)
+            panel_box(t.palette.text_primary, body)
         })
         .build()
 }
 
-fn header_row<'a>(title: &'a str, iface: &str) -> Element<'a, (), Theme, iced::Renderer> {
-    let t = tokens();
+fn header_row<'a>(
+    title: &'a str,
+    iface: &str,
+    t: Tokens,
+) -> Element<'a, (), Theme, iced::Renderer> {
     row![
         text::Text::new(title)
             .font(font_with_weight(Weight::Bold))
             .size(15)
             .style(move |_: &Theme| text::Style {
-                color: Some(PURPLE),
+                color: Some(t.palette.text_primary),
             }),
         space::horizontal(),
         text::Text::new(iface.to_string())
@@ -100,9 +107,9 @@ fn metric_section<'a>(
     subtitle: &str,
     bar_label: String,
     pct: f32,
+    t: Tokens,
 ) -> Element<'a, (), Theme, iced::Renderer> {
-    let t = tokens();
-    let bar_color = color_for_usage(pct);
+    let bar_color = color_for_usage(pct, &t);
     let ratio = (pct / 100.0).clamp(0.0, 1.0);
 
     let title_row = row![
@@ -125,38 +132,26 @@ fn metric_section<'a>(
     ]
     .align_y(Vertical::Center);
 
-    let bar = progress_bar(0.0..=1.0, ratio)
-        .length(Length::Fill)
-        .girth(BAR_HEIGHT)
-        .style(move |_: &Theme| progress_bar::Style {
-            background: Color::TRANSPARENT.into(),
-            bar: bar_color.into(),
-            border: Border {
-                color: bar_color,
-                width: 1.0,
-                radius: PILL_RADIUS.into(),
-            },
-        });
-
-    let overlay_text = split_text(bar_label, ratio)
+    let bar = animated_progress_bar(ratio)
         .width(Length::Fill)
         .height(Length::Fixed(BAR_HEIGHT))
-        .size(12)
+        .background(Color::TRANSPARENT)
+        .fill(bar_color)
+        .border(Border {
+            color: bar_color,
+            width: 1.0,
+            radius: PILL_RADIUS.into(),
+        })
+        .label(bar_label)
+        .text_size(12)
         .font(font_with_weight(Weight::Bold))
-        .align_x(Alignment::Center)
-        .align_y(Vertical::Center)
-        .color_before(t.palette.surface_overlay)
-        .color_after(bar_color);
+        .text_before(t.palette.surface_overlay)
+        .text_after(bar_color);
 
-    Column::new()
-        .spacing(4)
-        .push(title_row)
-        .push(stack![bar, overlay_text])
-        .into()
+    Column::new().spacing(4).push(title_row).push(bar).into()
 }
 
-fn network_section<'a>(sys: &SystemState) -> Element<'a, (), Theme, iced::Renderer> {
-    let t = tokens();
+fn network_section(sys: &SystemState, t: Tokens) -> Element<'static, (), Theme, iced::Renderer> {
     let rates = row![
         text::Text::new("Network")
             .font(font_with_weight(Weight::Bold))

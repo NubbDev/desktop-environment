@@ -2,6 +2,7 @@ mod indicator;
 mod workspace;
 
 use de_core::{ErasedWindow, build_window};
+use de_services::{WorkspaceEvent, Workspaces};
 use iced::widget::container;
 use iced::{Length, Padding, Task, Theme};
 
@@ -12,7 +13,8 @@ struct SidebarState {
 #[derive(Debug, Clone)]
 enum SidebarMsg {
     SwitchWorkspace { id: i32 },
-    DispatchDone,
+    WorkspaceSwitched { id: i32 },
+    DispatchFailed,
 }
 
 /// Builds the left vertical sidebar surface for a single monitor.
@@ -39,16 +41,31 @@ pub(crate) fn build_sidebar(monitor_name: String) -> Box<dyn ErasedWindow<Theme,
                 .height(Length::Fill)
                 .into()
         })
-        .on_update(|_state, msg, _store, _ctx| match msg {
+        .on_update(|state, msg, store, ctx| match msg {
             SidebarMsg::SwitchWorkspace { id } => Task::perform(
                 async move {
-                    if let Err(err) = de_services::hyprland::dispatch_workspace(id).await {
-                        tracing::debug!(workspace = id, error = %err, "failed to switch workspace");
+                    tracing::info!("Switching to workspace {id}");
+                    de_services::hyprland::dispatch_workspace(id).await
+                },
+                move |res| match res {
+                    Ok(()) => SidebarMsg::WorkspaceSwitched { id },
+                    Err(err) => {
+                        tracing::warn!(workspace = id, error = %err, "failed to switch workspace");
+                        SidebarMsg::DispatchFailed
                     }
                 },
-                |()| SidebarMsg::DispatchDone,
             ),
-            SidebarMsg::DispatchDone => Task::none(),
+            SidebarMsg::WorkspaceSwitched { id } => {
+                store
+                    .get_or_default::<Workspaces>()
+                    .apply(WorkspaceEvent::Switched {
+                        id,
+                        monitor: state.monitor_name.clone(),
+                    });
+                ctx.mark_store_changed();
+                Task::none()
+            }
+            SidebarMsg::DispatchFailed => Task::none(),
         })
         .build()
 }

@@ -2,11 +2,11 @@ use std::time::{Duration, Instant};
 
 use de_core::{ErasedWindow, ImageCache, build_window};
 use de_services::{SpotifyCommand, SpotifyState};
-use de_ui::{marquee, split_text};
+use de_ui::{animated_progress_bar, marquee};
 use iced::alignment::Vertical;
 use iced::font::Weight;
-use iced::widget::text::{self, Alignment, Wrapping};
-use iced::widget::{Column, Image, Row, container, progress_bar, stack};
+use iced::widget::text::{self, Wrapping};
+use iced::widget::{Column, Image, Row, container};
 use iced::{Border, Color, Element, Length, Padding, Task, Theme};
 
 use crate::ui::bar::spotify::media_controls;
@@ -142,30 +142,22 @@ fn progress_widget<'a>(
         format_duration(duration)
     );
 
-    let bar = progress_bar(0.0..=1.0, ratio)
-        .length(Length::Fill)
-        .girth(PROGRESS_HEIGHT)
-        .style(move |_: &Theme| progress_bar::Style {
-            background: Color::TRANSPARENT.into(),
-            bar: t.palette.success.into(),
-            border: Border {
-                color: t.palette.success,
-                width: 1.0,
-                radius: PILL_RADIUS.into(),
-            },
-        });
-
-    let overlay_text = split_text(label, ratio)
+    animated_progress_bar(ratio)
         .width(Length::Fill)
         .height(Length::Fixed(PROGRESS_HEIGHT))
-        .size(13)
+        .background(Color::TRANSPARENT)
+        .fill(t.palette.success)
+        .border(Border {
+            color: t.palette.success,
+            width: 1.0,
+            radius: PILL_RADIUS.into(),
+        })
+        .label(label)
+        .text_size(13)
         .font(font_with_weight(Weight::Bold))
-        .align_x(Alignment::Center)
-        .align_y(Vertical::Center)
-        .color_before(t.palette.surface_overlay)
-        .color_after(t.palette.success);
-
-    stack![bar, overlay_text].into()
+        .text_before(t.palette.surface_overlay)
+        .text_after(t.palette.success)
+        .into()
 }
 
 fn format_duration(duration: Duration) -> String {

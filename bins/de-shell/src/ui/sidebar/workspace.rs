@@ -22,7 +22,7 @@ pub(crate) fn workspace_pill<'a, M: Clone + 'a>(
     for ws in workspaces {
         col = col.push(WorkspaceIndicator::new(
             ws.is_active,
-            t.palette.accent,
+            t.palette.surface_elevated,
             t.palette.warning,
             on_switch(ws.id),
         ));
