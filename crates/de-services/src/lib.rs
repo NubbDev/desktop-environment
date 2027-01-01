@@ -7,8 +7,10 @@
 pub mod clock;
 pub mod hyprland;
 pub mod spotify;
+pub mod system;
 pub mod workspace;
 
 pub use clock::ClockState;
 pub use spotify::{SpotifyCommand, SpotifyEvent, SpotifyState};
+pub use system::{CpuInfo, GpuInfo, MemoryInfo, NetworkInfo, SystemState};
 pub use workspace::{WorkspaceEvent, WorkspaceInfo, Workspaces};

@@ -46,8 +46,24 @@ pub(super) async fn request_json<T: DeserializeOwned>(cmd: &str) -> io::Result<T
 }
 
 /// Switches Hyprland to regular workspace `id` directly over `.socket.sock`.
+///
+/// Uses Hyprland 0.57+ Lua dispatcher syntax (`dispatch hl.dsp.workspace.show({ workspace = id })`)
+/// and falls back to legacy `dispatch workspace {id}` for older Hyprland releases.
 pub async fn dispatch_workspace(id: i32) -> io::Result<()> {
-    let cmd = format!("dispatch workspace {id}");
-    let _ = request_raw(&cmd).await?;
-    Ok(())
+    let lua_cmd = format!("dispatch hl.dsp.workspace.show({{ workspace = {id} }})");
+    let reply = request_raw(&lua_cmd).await?;
+    if reply.trim() == "ok" {
+        return Ok(());
+    }
+
+    let legacy_cmd = format!("dispatch workspace {id}");
+    let legacy_reply = request_raw(&legacy_cmd).await?;
+    if legacy_reply.trim() == "ok" {
+        return Ok(());
+    }
+
+    Err(io::Error::other(format!(
+        "Hyprland rejected workspace switch ({id}): {}",
+        reply.trim()
+    )))
 }

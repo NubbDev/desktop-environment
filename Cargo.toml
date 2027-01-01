@@ -21,6 +21,8 @@ iced_futures = "0.14"
 iced_program = "0.14"
 iced_anim = { version = "0.3.2", features = ["derive"] }
 iced_exwlshell = "0.21.4"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+nf-icons = "0.1"
 
 # Async, IPC, HTTP, D-Bus & utilities
 tokio = "1"
@@ -29,6 +31,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 chrono = "0.4"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2"] }
 zbus = { version = "5", default-features = false, features = ["tokio"] }

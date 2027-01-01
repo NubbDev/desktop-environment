@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 
 use iced_core::theme::{Base as DefaultStyle, Style as Appearance};
-use iced_core::window;
+use iced_core::{Font, window};
 use iced_exwlshell::settings::{ExWlSettings, LayerShellSettings, StartMode};
 use iced_runtime::Task;
 
@@ -39,6 +39,7 @@ pub struct ShellRunner<Theme, Renderer> {
     init: BootInitFn<Theme, Renderer>,
     theme_fn: Option<ThemeResolver<Theme, Renderer>>,
     style_fn: Option<StyleResolver<Theme, Renderer>>,
+    default_font: Font,
     antialiasing: bool,
 }
 
@@ -56,6 +57,7 @@ where
             init: Box::new(init),
             theme_fn: None,
             style_fn: None,
+            default_font: Font::DEFAULT,
             antialiasing: false,
         }
     }
@@ -73,6 +75,11 @@ where
         f: impl Fn(&ShellApp<Theme, Renderer>, &Theme) -> Appearance + 'static,
     ) -> Self {
         self.style_fn = Some(Box::new(f));
+        self
+    }
+
+    pub fn default_font(mut self, font: Font) -> Self {
+        self.default_font = font;
         self
     }
 
@@ -104,6 +111,7 @@ where
         .title(ShellApp::title)
         .subscription(ShellApp::subscription)
         .redraw_scope(ShellApp::<Theme, Renderer>::redraw_scope)
+        .default_font(self.default_font)
         .antialiasing(self.antialiasing)
         .wl_settings(ExWlSettings {
             keep_compositor_alive: true,

@@ -11,6 +11,7 @@ iced_futures.workspace = true
 iced_program.workspace = true
 iced_exwlshell.workspace = true
 
+image.workspace = true
 reqwest.workspace = true
 tokio = { workspace = true, features = ["fs", "time"] }
 tracing.workspace = true

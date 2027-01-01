@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 iced_anim.workspace = true
 iced_core.workspace = true
+nf-icons.workspace = true
 
 [dev-dependencies]
 iced_runtime.workspace = true

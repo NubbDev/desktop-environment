@@ -3,6 +3,7 @@ mod entry;
 pub(crate) mod fetch;
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::{Instant, SystemTime};
 
 use iced_core::image::Handle;
@@ -106,6 +107,21 @@ impl ImageCache {
         self.get(url).unwrap_or_else(|| self.placeholder.clone())
     }
 
+    /// Returns a crisp Lanczos3-downscaled RGBA [`Handle`] fitted within `max_px × max_px`
+    /// (cached in memory per `(url, max_px)`), avoiding `wgpu` bilinear minification aliasing.
+    pub fn get_sized(&self, url: &str, max_px: u32) -> Option<Handle> {
+        let entry = self.entries.get(url)?;
+        let handle = entry.handle_for_size(max_px)?;
+        entry.touch(self.now_ms(Instant::now()));
+        Some(handle)
+    }
+
+    /// Like [`ImageCache::get_sized`], returning the placeholder handle when not yet ready.
+    pub fn get_sized_or_placeholder(&self, url: &str, max_px: u32) -> Handle {
+        self.get_sized(url, max_px)
+            .unwrap_or_else(|| self.placeholder.clone())
+    }
+
     /// Marks `url` as `Loading` if it is not already `Ready`, `Loading`, or inside its
     /// failure cooldown. Returns `true` if the caller should spawn a fetch task.
     pub fn begin_fetch(&mut self, url: impl Into<String>) -> bool {
@@ -146,11 +162,24 @@ impl ImageCache {
         bytes: Vec<u8>,
         now: Instant,
     ) -> Handle {
-        let byte_len = bytes.len();
-        let handle = Handle::from_bytes(bytes);
+        let (handle, decoded, byte_len) = match image::load_from_memory(&bytes) {
+            Ok(img) => {
+                let rgba = img.to_rgba8();
+                let len = rgba.as_raw().len();
+                let handle = Handle::from_rgba(rgba.width(), rgba.height(), rgba.into_raw());
+                (handle, Some(Arc::new(img)), len)
+            }
+            Err(_) => {
+                let len = bytes.len();
+                (Handle::from_bytes(bytes), None, len)
+            }
+        };
+
         let now_ms = self.now_ms(now);
-        self.entries
-            .insert(url.into(), ImageEntry::ready(handle.clone(), byte_len, now_ms));
+        self.entries.insert(
+            url.into(),
+            ImageEntry::ready(handle.clone(), decoded, byte_len, now_ms),
+        );
         self.enforce_lru_caps();
         handle
     }

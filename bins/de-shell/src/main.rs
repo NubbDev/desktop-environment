@@ -1,3 +1,77 @@
-fn main() {
-    println!("Hello, world!");
+mod services;
+mod ui;
+
+use de_core::wayland::{
+    Anchor, KeyboardInteractivity, Layer, LayerSize, NewLayerShellSettings,
+};
+use de_core::{ShellRunner, SizingMode};
+use de_services::{ClockState, SpotifyState, SystemState, Workspaces};
+use iced::{Color, Theme};
+
+const BAR_EXCLUSIVE_ZONE: i32 = 36;
+const BAR_SURFACE_THICKNESS: u32 = 48;
+
+fn main() -> Result<(), de_core::wayland::Error> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| {
+                tracing_subscriber::EnvFilter::new(
+                    "warn,de_shell=debug,de_core=info,de_services=debug",
+                )
+            }),
+        )
+        .init();
+
+    let tokens = ui::style::tokens();
+
+    ShellRunner::<Theme, iced::Renderer>::new("de-shell", |store, ctx| {
+        store.insert(ClockState::now());
+        store.insert(Workspaces::new());
+        store.insert(Option::<SpotifyState>::None);
+        store.insert(SystemState::default());
+
+        // Top status bar on every connected and hot-plugged monitor.
+        ctx.open_on_all_monitors(|monitor, _store| {
+            let name = monitor.name.clone();
+            (
+                NewLayerShellSettings {
+                    size: LayerSize::fill_width(BAR_SURFACE_THICKNESS),
+                    layer: Layer::Top,
+                    anchor: Anchor::Top | Anchor::Left | Anchor::Right,
+                    exclusive_zone: Some(BAR_EXCLUSIVE_ZONE),
+                    keyboard_interactivity: KeyboardInteractivity::None,
+                    namespace: Some(format!("de-shell-bar-{name}")),
+                    ..Default::default()
+                },
+                SizingMode::Fixed,
+                ui::bar::build_bar(name),
+            )
+        });
+
+        // Left workspace sidebar on every connected and hot-plugged monitor.
+        ctx.open_on_all_monitors(|monitor, _store| {
+            let name = monitor.name.clone();
+            (
+                NewLayerShellSettings {
+                    size: LayerSize::fill_height(BAR_SURFACE_THICKNESS),
+                    layer: Layer::Top,
+                    anchor: Anchor::Top | Anchor::Left | Anchor::Bottom,
+                    exclusive_zone: Some(BAR_EXCLUSIVE_ZONE),
+                    keyboard_interactivity: KeyboardInteractivity::None,
+                    namespace: Some(format!("de-shell-sidebar-{name}")),
+                    ..Default::default()
+                },
+                SizingMode::Fixed,
+                ui::sidebar::build_sidebar(name),
+            )
+        });
+    })
+    .theme(|_, _| Some(Theme::Dark))
+    .default_font(ui::style::DEFAULT_FONT)
+    .style(move |_, _| iced::theme::Style {
+        background_color: Color::TRANSPARENT,
+        text_color: tokens.palette.text_primary,
+    })
+    .antialiasing(true)
+    .run()
 }

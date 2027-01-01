@@ -57,19 +57,19 @@ impl Palette {
     /// One Dark Pro (`#282c34` base, `#393e48` elevated, `#abb2bf`/`#979eab` text, `#61afef` accent).
     pub const fn one_dark_pro() -> Self {
         Self {
-            surface_base: rgba(0x28, 0x2c, 0x34, 0.94),
-            surface_elevated: rgba(0x39, 0x3e, 0x48, 0.95),
-            surface_overlay: rgba(0x21, 0x25, 0x2b, 0.97),
-            surface_interactive: rgba(0x32, 0x37, 0x41, 0.92),
-            border_subtle: rgba(0x97, 0x9e, 0xab, 0.18),
-            border_strong: rgba(0xab, 0xb2, 0xbf, 0.34),
-            text_primary: rgb(0xab, 0xb2, 0xbf),
-            text_secondary: rgb(0x97, 0x9e, 0xab),
-            text_muted: rgb(0x5c, 0x63, 0x70),
-            accent: rgb(0x61, 0xaf, 0xef),
-            success: rgb(0x98, 0xc3, 0x79),
-            warning: rgb(0xe5, 0xc0, 0x7b),
-            danger: rgb(0xe0, 0x6c, 0x75),
+            surface_base: Color::from_rgba(0.157, 0.173, 0.204, 0.94),
+            surface_elevated: Color::from_rgba(0.224, 0.243, 0.282, 0.95),
+            surface_overlay: Color::from_rgba(0.129, 0.145, 0.169, 0.97),
+            surface_interactive: Color::from_rgba(0.196, 0.216, 0.255, 0.92),
+            border_subtle: Color::from_rgba(0.592, 0.620, 0.671, 0.18),
+            border_strong: Color::from_rgba(0.671, 0.698, 0.749, 0.34),
+            text_primary: Color::from_rgba(0.671, 0.698, 0.749, 1.0),
+            text_secondary: Color::from_rgba(0.592, 0.620, 0.671, 1.0),
+            text_muted: Color::from_rgba(0.361, 0.388, 0.439, 1.0),
+            accent: Color::from_rgba(0.380, 0.686, 0.937, 1.0),
+            success: Color::from_rgba(0.596, 0.765, 0.475, 1.0),
+            warning: Color::from_rgba(0.898, 0.753, 0.482, 1.0),
+            danger: Color::from_rgba(0.878, 0.424, 0.459, 1.0),
         }
     }
 
