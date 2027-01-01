@@ -1,3 +1,34 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "bins/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+# Internal workspace crates
+de-ui = { path = "crates/de-ui" }
+de-core = { path = "crates/de-core" }
+de-ipc = { path = "crates/de-ipc" }
+de-services = { path = "crates/de-services" }
+
+# UI & Wayland stack
+iced = { version = "0.14", features = ["wgpu", "tokio", "sipper", "advanced", "image", "svg"] }
+iced_core = "0.14"
+iced_runtime = "0.14"
+iced_futures = "0.14"
+iced_program = "0.14"
+iced_anim = { version = "0.3.2", features = ["derive"] }
+iced_exwlshell = "0.21.4"
+
+# Async, IPC, HTTP, D-Bus & utilities
+tokio = "1"
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+chrono = "0.4"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }

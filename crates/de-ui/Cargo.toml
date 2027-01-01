@@ -1,11 +1,11 @@
 [package]
 name = "de-ui"
-version = "0.1.0"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
 
 [dependencies]
-iced_anim = { version = "0.3.2", features = ["derive"] }
-iced_core = "0.14"
+iced_anim.workspace = true
+iced_core.workspace = true
 
 [dev-dependencies]
-iced_runtime = "0.14"
+iced_runtime.workspace = true

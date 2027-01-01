@@ -1,9 +1,9 @@
 [package]
 name = "playground"
-version = "0.1.0"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
 
 [dependencies]
-de-core = { version = "0.1.0", path = "../de-core" }
-de-ui = { version = "0.1.0", path = "../de-ui" }
-iced = { version = "0.14", features = ["wgpu", "tokio", "sipper", "advanced", "image", "svg"] }
+de-core.workspace = true
+de-ui.workspace = true
+iced.workspace = true
