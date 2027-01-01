@@ -5,7 +5,7 @@ use de_core::wayland::{
     Anchor, KeyboardInteractivity, Layer, LayerSize, NewLayerShellSettings,
 };
 use de_core::{ShellRunner, SizingMode};
-use de_services::{ClockState, SpotifyState, SystemState, Workspaces};
+use de_services::{ClockState, SpotifyState, SystemState, TrayState, Workspaces};
 use iced::{Color, Theme};
 
 const BAR_EXCLUSIVE_ZONE: i32 = 36;
@@ -29,6 +29,7 @@ fn main() -> Result<(), de_core::wayland::Error> {
         store.insert(Workspaces::new());
         store.insert(Option::<SpotifyState>::None);
         store.insert(SystemState::default());
+        store.insert(TrayState::default());
 
         // Top status bar on every connected and hot-plugged monitor.
         ctx.open_on_all_monitors(|monitor, _store| {

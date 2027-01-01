@@ -2,7 +2,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use de_services::{
-    ClockState, SpotifyEvent, SystemState, WorkspaceEvent, clock, hyprland, spotify, system,
+    ClockState, SpotifyEvent, SystemState, TrayEvent, WorkspaceEvent, clock, hyprland, spotify,
+    system, tray,
 };
 use futures_util::stream::{self, Stream};
 use iced::Subscription;
@@ -26,6 +27,7 @@ pub(crate) enum ServiceEvent {
     Workspace { event: WorkspaceEvent },
     Spotify { event: SpotifyEvent },
     System { state: SystemState },
+    Tray { event: TrayEvent },
 }
 
 /// Returns a subscription to the single-instance background service hub.
@@ -62,6 +64,7 @@ fn subscribe_hub() -> broadcast::Receiver<ServiceEnvelope> {
     spawn_hyprland(tx.clone());
     spawn_spotify(tx.clone());
     spawn_system(tx.clone());
+    spawn_tray(tx.clone());
     *guard = Some(tx);
     rx
 }
@@ -107,6 +110,16 @@ fn spawn_system(hub: broadcast::Sender<ServiceEnvelope>) {
     tokio::spawn(async move {
         while let Some(state) = rx.recv().await {
             publish(&hub, ServiceEvent::System { state });
+        }
+    });
+}
+
+fn spawn_tray(hub: broadcast::Sender<ServiceEnvelope>) {
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    tokio::spawn(tray::watch(tx));
+    tokio::spawn(async move {
+        while let Some(event) = rx.recv().await {
+            publish(&hub, ServiceEvent::Tray { event });
         }
     });
 }

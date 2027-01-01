@@ -8,9 +8,11 @@ pub mod clock;
 pub mod hyprland;
 pub mod spotify;
 pub mod system;
+pub mod tray;
 pub mod workspace;
 
 pub use clock::ClockState;
 pub use spotify::{SpotifyCommand, SpotifyEvent, SpotifyState};
 pub use system::{CpuInfo, GpuInfo, MemoryInfo, NetworkInfo, SystemState};
+pub use tray::{TrayEvent, TrayIconData, TrayItem, TrayMenuItem, TrayState};
 pub use workspace::{WorkspaceEvent, WorkspaceInfo, Workspaces};

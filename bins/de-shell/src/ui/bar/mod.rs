@@ -7,7 +7,9 @@ mod time;
 
 use de_core::wayland::{IcedNewPopupSettings, PixelSize, PopupAnchor, PopupGravity, Position};
 use de_core::{ErasedWindow, SizingMode, build_window};
-use de_services::{SpotifyCommand, SpotifyEvent, SpotifyState, Workspaces};
+use de_services::{
+    SpotifyCommand, SpotifyEvent, SpotifyState, TrayEvent, TrayIconData, TrayState, Workspaces,
+};
 use de_ui::FindBounds;
 use iced::advanced::widget::operate;
 use iced::alignment::Vertical;
@@ -109,6 +111,18 @@ pub(crate) fn build_bar(monitor_name: String) -> Box<dyn ErasedWindow<Theme, ice
                 ServiceEvent::System { state } => {
                     store.insert(state);
                 }
+                ServiceEvent::Tray {
+                    event: TrayEvent::Updated { items },
+                } => {
+                    for item in &items {
+                        if let TrayIconData::FilePath { path } = &item.icon
+                            && path.extension().and_then(|e| e.to_str()) != Some("svg")
+                        {
+                            ctx.fetch_image(format!("file://{}", path.display()));
+                        }
+                    }
+                    store.insert(TrayState { items });
+                }
             }
 
             ctx.mark_store_changed();
@@ -117,7 +131,7 @@ pub(crate) fn build_bar(monitor_name: String) -> Box<dyn ErasedWindow<Theme, ice
         BarMsg::SpotifyCommand { command } => Task::perform(
             async move {
                 if let Err(err) = de_services::spotify::send_command(command).await {
-                    tracing::debug!(error = %err, "failed to send Spotify command");
+                    tracing::warn!(error = %err, "failed to send Spotify command");
                 }
             },
             |()| BarMsg::CommandDone,
