@@ -3,8 +3,8 @@ use std::sync::Mutex;
 
 use de_ipc::{IpcServer, ShellCommand, ShellReply};
 use de_services::{
-    ClockState, SpotifyEvent, SystemState, TrayEvent, WindowEvent, WorkspaceEvent, clock, hyprland,
-    spotify, system, tray,
+    ClockState, SpotifyEvent, SystemState, TrayEvent, WorkspaceEvent, clock, hyprland, spotify,
+    system, tray,
 };
 use futures_util::stream::{self, Stream};
 use iced::Subscription;
@@ -26,7 +26,6 @@ pub(crate) struct ServiceEnvelope {
 pub(crate) enum ServiceEvent {
     Clock { state: ClockState },
     Workspace { event: WorkspaceEvent },
-    Window { event: WindowEvent },
     Spotify { event: SpotifyEvent },
     System { state: SystemState },
     Tray { event: TrayEvent },
@@ -65,7 +64,6 @@ fn subscribe_hub() -> broadcast::Receiver<ServiceEnvelope> {
     let (tx, rx) = broadcast::channel(64);
     spawn_clock(tx.clone());
     spawn_hyprland(tx.clone());
-    spawn_windows(tx.clone());
     spawn_spotify(tx.clone());
     spawn_system(tx.clone());
     spawn_tray(tx.clone());
@@ -95,16 +93,6 @@ fn spawn_hyprland(hub: broadcast::Sender<ServiceEnvelope>) {
     tokio::spawn(async move {
         while let Some(event) = rx.recv().await {
             publish(&hub, ServiceEvent::Workspace { event });
-        }
-    });
-}
-
-fn spawn_windows(hub: broadcast::Sender<ServiceEnvelope>) {
-    let (tx, mut rx) = mpsc::unbounded_channel();
-    tokio::spawn(hyprland::watch_windows(tx));
-    tokio::spawn(async move {
-        while let Some(event) = rx.recv().await {
-            publish(&hub, ServiceEvent::Window { event });
         }
     });
 }

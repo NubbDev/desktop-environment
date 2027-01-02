@@ -1,0 +1,15 @@
+[package]
+name = "de-dock"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+de-ui.workspace = true
+de-core.workspace = true
+de-ipc.workspace = true
+de-services.workspace = true
+iced.workspace = true
+futures-util.workspace = true
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true

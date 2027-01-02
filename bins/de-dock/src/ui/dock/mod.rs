@@ -6,14 +6,20 @@ mod state;
 use std::collections::HashMap;
 use std::time::Duration;
 
-use de_core::wayland::{IcedNewPopupSettings, PixelSize, PopupAnchor, PopupGravity, Position};
+use de_core::wayland::{
+    Anchor, Extent, IcedNewPopupSettings, KeyboardInteractivity, Layer, LayerSize,
+    NewLayerShellSettings, PixelSize, PopupAnchor, PopupGravity, Position,
+};
 use de_core::{ErasedWindow, SizingMode, build_window};
-use de_services::WindowThumbnail;
+use de_ipc::ShellCommand;
+use de_services::{WindowThumbnail, Windows};
 use de_ui::{FindBounds, measure};
 use iced::alignment::Vertical;
 use iced::widget::{self, Row, container, rule};
 use iced::{Length, Padding, Rectangle, Task, Theme};
 
+use crate::services::{self, ServiceEnvelope, ServiceEvent};
+use crate::ui::launcher::{self, LauncherWindowSlot};
 use crate::ui::style::{pill_box, tokens};
 use item::{DockSlot, collect_slots, dock_button};
 use state::DockHoverState;
@@ -40,6 +46,9 @@ struct DockState {
 
 #[derive(Debug, Clone)]
 enum DockMsg {
+    Service {
+        envelope: ServiceEnvelope,
+    },
     LeftClick {
         key: String,
     },
@@ -140,6 +149,50 @@ pub(crate) fn build_dock() -> Box<dyn ErasedWindow<Theme, iced::Renderer>> {
             .into()
     })
     .on_update(|state, msg, store, ctx| match msg {
+        DockMsg::Service { envelope } => {
+            if !services::claim_event(envelope.seq) {
+                return Task::none();
+            }
+
+            match envelope.event {
+                ServiceEvent::Window { event } => {
+                    store.get_or_default::<Windows>().apply(event);
+                }
+                ServiceEvent::Ipc { command } => match command {
+                    ShellCommand::ToggleSurface { name } if name == "launcher" => {
+                        let slot = store.get_or_default::<LauncherWindowSlot>();
+                        if let Some(existing_id) = slot.id.take() {
+                            ctx.close(existing_id);
+                        } else {
+                            let id = ctx.open_layer(
+                                NewLayerShellSettings {
+                                    size: LayerSize {
+                                        width: Extent::Fill,
+                                        height: Extent::Fill,
+                                    },
+                                    layer: Layer::Overlay,
+                                    anchor: Anchor::Top
+                                        | Anchor::Bottom
+                                        | Anchor::Left
+                                        | Anchor::Right,
+                                    exclusive_zone: Some(-1),
+                                    keyboard_interactivity: KeyboardInteractivity::Exclusive,
+                                    namespace: Some("de-dock-launcher".into()),
+                                    ..Default::default()
+                                },
+                                SizingMode::Fixed,
+                                launcher::build_launcher(),
+                            );
+                            store.get_or_default::<LauncherWindowSlot>().id = Some(id);
+                        }
+                    }
+                    _ => {}
+                },
+            }
+
+            ctx.mark_store_changed();
+            Task::none()
+        }
         DockMsg::LeftClick { key } => {
             close_preview(store, ctx);
             let slots = collect_slots(store);
@@ -323,6 +376,9 @@ pub(crate) fn build_dock() -> Box<dyn ErasedWindow<Theme, iced::Renderer>> {
             Task::none()
         }
         DockMsg::Done => Task::none(),
+    })
+    .subscription(|_state, _store| {
+        services::subscription().map(|envelope| DockMsg::Service { envelope })
     })
     .build()
 }

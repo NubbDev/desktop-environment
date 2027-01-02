@@ -1,20 +1,16 @@
 mod services;
 mod ui;
 
-use de_core::wayland::{Anchor, KeyboardInteractivity, Layer, LayerSize, NewLayerShellSettings};
-use de_core::{MonitorFilter, ShellRunner, SizingMode};
-use de_ipc::{IpcClient, ShellCommand, ShellReply};
-use de_services::{
-    AppCatalog, ClockState, SpotifyState, SystemState, TrayState, Windows, Workspaces,
+use de_core::wayland::{
+    Anchor, KeyboardInteractivity, Layer, LayerSize, NewLayerShellSettings,
 };
+use de_core::{ShellRunner, SizingMode};
+use de_ipc::{IpcClient, ShellCommand, ShellReply};
+use de_services::{ClockState, SpotifyState, SystemState, TrayState, Workspaces};
 use iced::{Color, Theme};
-
-use ui::launcher::LauncherWindowSlot;
 
 const BAR_EXCLUSIVE_ZONE: i32 = 36;
 const BAR_SURFACE_THICKNESS: u32 = 48;
-const DOCK_EXCLUSIVE_ZONE: i32 = 54;
-const DOCK_SURFACE_HEIGHT: u32 = 66;
 
 fn main() -> Result<(), de_core::wayland::Error> {
     if let Some(cmd) = parse_cli_command() {
@@ -40,9 +36,6 @@ fn main() -> Result<(), de_core::wayland::Error> {
         store.insert(Option::<SpotifyState>::None);
         store.insert(SystemState::default());
         store.insert(TrayState::default());
-        store.insert(AppCatalog::load());
-        store.insert(Windows::default());
-        store.insert(LauncherWindowSlot::default());
 
         // Top status bar on every connected and hot-plugged monitor.
         ctx.open_on_all_monitors(|monitor, _store| {
@@ -79,24 +72,6 @@ fn main() -> Result<(), de_core::wayland::Error> {
                 ui::sidebar::build_sidebar(name),
             )
         });
-
-        // Bottom centered Windows-style App Dock on every connected and hot-plugged monitor.
-        ctx.open_on_monitors(MonitorFilter::only(["DP-1"]), |monitor, _store| {
-            let name = monitor.name.clone();
-            (
-                NewLayerShellSettings {
-                    size: LayerSize::fill_width(DOCK_SURFACE_HEIGHT),
-                    layer: Layer::Top,
-                    anchor: Anchor::Bottom | Anchor::Left | Anchor::Right,
-                    exclusive_zone: Some(DOCK_EXCLUSIVE_ZONE),
-                    keyboard_interactivity: KeyboardInteractivity::None,
-                    namespace: Some(format!("de-shell-dock-{name}")),
-                    ..Default::default()
-                },
-                SizingMode::Fixed,
-                ui::dock::build_dock(),
-            )
-        });
     })
     .theme(|_, _| Some(Theme::Dark))
     .default_font(ui::style::DEFAULT_FONT)
@@ -111,9 +86,6 @@ fn main() -> Result<(), de_core::wayland::Error> {
 fn parse_cli_command() -> Option<ShellCommand> {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
-        Some("--toggle-launcher") => Some(ShellCommand::ToggleSurface {
-            name: "launcher".to_string(),
-        }),
         Some("--ping") => Some(ShellCommand::Ping),
         _ => None,
     }

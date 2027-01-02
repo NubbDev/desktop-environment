@@ -899,6 +899,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "de-dock"
+version = "0.1.0"
+dependencies = [
+ "de-core",
+ "de-ipc",
+ "de-services",
+ "de-ui",
+ "futures-util",
+ "iced",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "de-ipc"
 version = "0.1.0"
 dependencies = [
