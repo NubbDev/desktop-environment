@@ -3,7 +3,10 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 
-use de_ipc::{AppRouteRule, ChannelFormat, ChannelKind, ChannelSpec, PluginSlot, PortPair};
+use de_ipc::{
+    AppRouteRule, ChannelFormat, ChannelKind, ChannelSpec, PluginFormat, PluginPathsConfig,
+    PluginSlot, PortPair,
+};
 use serde::{Deserialize, Serialize};
 
 /// Persisted `de-audio` configuration (`~/.config/de/audio.json`) owning all virtual
@@ -16,6 +19,8 @@ pub(crate) struct AudioConfig {
     pub endpoints: Vec<PortPair>,
     #[serde(default)]
     pub app_routes: Vec<AppRouteRule>,
+    #[serde(default)]
+    pub plugin_paths: PluginPathsConfig,
 }
 
 impl AudioConfig {
@@ -165,6 +170,31 @@ impl AudioConfig {
         self.channels.iter_mut().find(|c| c.id == id)
     }
 
+    pub(crate) fn add_plugin_path(&mut self, format: PluginFormat, path: String) -> Result<(), String> {
+        let trimmed = path.trim();
+        if trimmed.is_empty() {
+            return Err("plugin path cannot be empty".into());
+        }
+        let list = match format {
+            PluginFormat::Clap => &mut self.plugin_paths.extra_clap_dirs,
+            PluginFormat::Vst2 => &mut self.plugin_paths.extra_vst2_dirs,
+            PluginFormat::Vst3 => &mut self.plugin_paths.extra_vst3_dirs,
+        };
+        if !list.iter().any(|p| p == trimmed) {
+            list.push(trimmed.to_string());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn remove_plugin_path(&mut self, format: PluginFormat, path: &str) {
+        let list = match format {
+            PluginFormat::Clap => &mut self.plugin_paths.extra_clap_dirs,
+            PluginFormat::Vst2 => &mut self.plugin_paths.extra_vst2_dirs,
+            PluginFormat::Vst3 => &mut self.plugin_paths.extra_vst3_dirs,
+        };
+        list.retain(|p| p != path);
+    }
+
     pub(crate) fn add_plugin(&mut self, channel_id: &str, slot: PluginSlot) -> Result<(), String> {
         let ch = self
             .channel_mut(channel_id)
@@ -256,6 +286,8 @@ mod tests {
                 id: "eq".into(),
                 name: "EQ".into(),
                 format: "clap".into(),
+                bundle_path: "/tmp/eq.clap".into(),
+                state_b64: None,
                 bypassed: false,
             },
         )
@@ -266,6 +298,8 @@ mod tests {
                 id: "comp".into(),
                 name: "Compressor".into(),
                 format: "vst3".into(),
+                bundle_path: "/tmp/comp.vst3".into(),
+                state_b64: None,
                 bypassed: false,
             },
         )

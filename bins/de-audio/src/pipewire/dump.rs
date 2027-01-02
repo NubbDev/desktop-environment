@@ -63,12 +63,12 @@ pub(crate) fn parse_pw_dump(raw: &[u8]) -> io::Result<PwGraph> {
         match kind {
             "PipeWire:Interface:Node" => {
                 let Some(props) = props else { continue };
-                let media_class = prop_str(props, "media.class").unwrap_or_default();
-                if !is_audio_class(&media_class) {
-                    continue;
-                }
                 let node_name = prop_str(props, "node.name").unwrap_or_default();
                 if node_name.is_empty() {
+                    continue;
+                }
+                let media_class = prop_str(props, "media.class").unwrap_or_default();
+                if !node_name.starts_with(MANAGED_PREFIX) && !is_audio_class(&media_class) {
                     continue;
                 }
                 let description = prop_str(props, "node.description")

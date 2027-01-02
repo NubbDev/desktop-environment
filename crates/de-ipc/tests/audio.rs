@@ -66,6 +66,8 @@ async fn audio_command_and_reply_roundtrip() {
                     id: "com.example.eq".into(),
                     name: "Parametric EQ".into(),
                     format: "clap".into(),
+                    bundle_path: "/usr/lib/clap/eq.clap".into(),
+                    state_b64: None,
                     bypassed: false,
                 },
             })

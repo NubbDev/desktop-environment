@@ -1,6 +1,5 @@
 use std::collections::HashSet;
 use std::io;
-use std::time::Duration;
 
 use de_ipc::{ChannelKind, ChannelSpec, PortPair};
 
@@ -9,9 +8,10 @@ use crate::config::AudioConfig;
 use super::cli;
 use super::dump::{self, MANAGED_PREFIX, PwGraph};
 
-/// Reconciles PipeWire runtime nodes, volume/mute, and passive port-level links to match `config`.
+/// Reconciles passive port-level links between unified `de-audio.<id>` nodes and saved hardware
+/// `PortPair` endpoints (nodes themselves are owned in-process by `DspManager`).
 pub(crate) async fn reconcile_all(config: &AudioConfig) -> io::Result<PwGraph> {
-    let mut graph = dump::inspect_graph().await?;
+    let graph = dump::inspect_graph().await?;
 
     let desired_names: HashSet<String> = config
         .channels
@@ -19,7 +19,7 @@ pub(crate) async fn reconcile_all(config: &AudioConfig) -> io::Result<PwGraph> {
         .map(ChannelSpec::pw_node_name)
         .collect();
 
-    // 1. Destroy orphaned `de-audio.*` nodes no longer in config.
+    // Clean up any stale lingering `de-audio.*` nodes left over from an abnormal exit.
     for (node_name, node_id) in &graph.managed_nodes {
         if !desired_names.contains(node_name) {
             tracing::info!(node = %node_name, id = node_id, "destroying orphaned virtual channel");
@@ -27,31 +27,8 @@ pub(crate) async fn reconcile_all(config: &AudioConfig) -> io::Result<PwGraph> {
         }
     }
 
-    // 2. Create missing `de-audio.*` virtual channels.
-    let mut created_any = false;
+    // Reconcile passive port-pair links per unified channel node.
     for ch in &config.channels {
-        let node_name = ch.pw_node_name();
-        if !graph.managed_nodes.contains_key(&node_name) {
-            tracing::info!(channel = %ch.name, node = %node_name, "creating virtual channel");
-            cli::create_virtual_channel(ch).await?;
-            created_any = true;
-        }
-    }
-
-    if created_any {
-        // Give PipeWire a brief beat to instantiate ports for newly created adapter nodes.
-        tokio::time::sleep(Duration::from_millis(120)).await;
-        graph = dump::inspect_graph().await?;
-    }
-
-    // 3. Apply volume/mute and reconcile passive port-pair links per channel.
-    for ch in &config.channels {
-        let node_name = ch.pw_node_name();
-        if let Some(&node_id) = graph.managed_nodes.get(&node_name) {
-            let _ = cli::set_volume(node_id, ch.volume).await;
-            let _ = cli::set_muted(node_id, ch.muted).await;
-        }
-
         let target = ch
             .target_endpoint
             .as_deref()
@@ -275,11 +252,11 @@ async fn reconcile_channel_links(
 
     let desired_pairs: Vec<(String, String, String, String)> = match (ch.kind, target) {
         (ChannelKind::Playback, Some(ep)) => {
-            // Playback channel monitor outputs -> saved hardware output ports (exact Pro Audio pair).
+            // Unified playback channel monitor outputs -> saved hardware output ports.
             pair_ports(&ch_node, ch_out_ports, &ep.node_name, &ep.ports)
         }
         (ChannelKind::Capture, Some(ep)) => {
-            // Saved hardware mic input ports -> capture channel inputs.
+            // Saved hardware mic input ports -> unified capture channel inputs.
             pair_ports(&ep.node_name, &ep.ports, &ch_node, ch_in_ports)
         }
         _ => Vec::new(),

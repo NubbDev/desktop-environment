@@ -13,6 +13,7 @@ use de_ipc::{
 use iced::widget::{button, column, container, row, text, text_input, Space};
 use iced::{Alignment, Element, Length, Padding, Size, Subscription, Task, Theme, window};
 
+use plugins::PluginBrowserState;
 use state::{ActiveTab, NewChannelForm, NewEndpointForm, UiMessage};
 
 /// Launches the SteelSeries Sonar–style `de-audio` mixer window connected to `de-audio daemon`.
@@ -36,6 +37,7 @@ struct AudioMixerApp {
     status_error: Option<String>,
     active_tab: ActiveTab,
     selected_plugin_channel: Option<String>,
+    plugin_browser: PluginBrowserState,
     new_channel: NewChannelForm,
     new_endpoint: NewEndpointForm,
 }
@@ -48,6 +50,7 @@ impl AudioMixerApp {
             status_error: None,
             active_tab: ActiveTab::Mixer,
             selected_plugin_channel: None,
+            plugin_browser: PluginBrowserState::default(),
             new_channel: NewChannelForm::default(),
             new_endpoint: NewEndpointForm::default(),
         };
@@ -170,22 +173,59 @@ impl AudioMixerApp {
                 self.selected_plugin_channel = Some(channel_id);
                 Task::none()
             }
-            UiMessage::AddPlaceholderPlugin { channel_id } => {
-                let next_idx = self
-                    .snapshot
-                    .channels
-                    .iter()
-                    .find(|c| c.id == channel_id)
-                    .map_or(0, |c| c.plugins.len());
+            UiMessage::PluginSearchChanged { value } => {
+                self.plugin_browser.search = value;
+                Task::none()
+            }
+            UiMessage::TogglePluginPathsDrawer => {
+                self.plugin_browser.paths_open = !self.plugin_browser.paths_open;
+                Task::none()
+            }
+            UiMessage::NewPluginPathChanged { value } => {
+                self.plugin_browser.new_path = value;
+                Task::none()
+            }
+            UiMessage::NewPluginPathFormatSelected { format } => {
+                self.plugin_browser.new_path_format = format;
+                Task::none()
+            }
+            UiMessage::AddPluginPath => {
+                let path = self.plugin_browser.new_path.trim().to_string();
+                if path.is_empty() {
+                    return Task::none();
+                }
+                let format = self.plugin_browser.new_path_format;
+                self.plugin_browser.new_path.clear();
+                send_cmd(AudioCommand::AddPluginPath { format, path })
+            }
+            UiMessage::RemovePluginPath { format, path } => {
+                send_cmd(AudioCommand::RemovePluginPath { format, path })
+            }
+            UiMessage::RescanPlugins => send_cmd(AudioCommand::RescanPlugins),
+            UiMessage::SavePluginStates => send_cmd(AudioCommand::SavePluginStates),
+            UiMessage::AddPlugin { channel_id, plugin } => {
                 send_cmd(AudioCommand::AddPluginSlot {
                     channel_id,
                     slot: PluginSlot {
-                        id: format!("slot.{next_idx}"),
-                        name: format!("FX Slot {}", next_idx + 1),
-                        format: "clap".into(),
+                        id: plugin.id,
+                        name: plugin.name,
+                        format: plugin.format.as_str().to_string(),
+                        bundle_path: plugin.bundle_path,
+                        state_b64: None,
                         bypassed: false,
                     },
                 })
+            }
+            UiMessage::TogglePluginGui {
+                channel_id,
+                index,
+                currently_open,
+            } => {
+                if currently_open {
+                    send_cmd(AudioCommand::ClosePluginGui { channel_id, index })
+                } else {
+                    send_cmd(AudioCommand::OpenPluginGui { channel_id, index })
+                }
             }
             UiMessage::TogglePluginBypass {
                 channel_id,
@@ -279,9 +319,11 @@ impl AudioMixerApp {
 
         let body = match self.active_tab {
             ActiveTab::Mixer => mixer::view(&self.snapshot),
-            ActiveTab::Plugins => {
-                plugins::view(&self.snapshot, self.selected_plugin_channel.as_deref())
-            }
+            ActiveTab::Plugins => plugins::view(
+                &self.snapshot,
+                self.selected_plugin_channel.as_deref(),
+                &self.plugin_browser,
+            ),
             ActiveTab::Endpoints => endpoints::view(&self.snapshot, &self.new_endpoint),
         };
 

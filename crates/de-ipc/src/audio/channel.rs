@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::device::{ClientStreamInfo, HardwareNodeInfo};
+use super::plugin::{PluginDescriptor, PluginPathsConfig};
 use super::routing::{AppRouteRule, RecentAppInfo};
 use super::types::{ChannelFormat, ChannelKind, PluginSlot, PortPair};
 
@@ -45,4 +46,11 @@ pub struct AudioStateSnapshot {
     pub app_routes: Vec<AppRouteRule>,
     #[serde(default)]
     pub recent_apps: Vec<RecentAppInfo>,
+    #[serde(default)]
+    pub available_plugins: Vec<PluginDescriptor>,
+    #[serde(default)]
+    pub plugin_paths: PluginPathsConfig,
+    /// Currently open native plugin editor windows as `(channel_id, slot_index)`.
+    #[serde(default)]
+    pub open_guis: Vec<(String, usize)>,
 }

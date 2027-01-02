@@ -1,4 +1,7 @@
-use de_ipc::{AudioStateSnapshot, ChannelFormat, ChannelKind, EndpointDirection};
+use de_ipc::{
+    AudioStateSnapshot, ChannelFormat, ChannelKind, EndpointDirection, PluginDescriptor,
+    PluginFormat,
+};
 
 /// Active top-level view in the `de-audio` mixer window.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -90,12 +93,35 @@ pub(crate) enum UiMessage {
         app_name: String,
         kind: ChannelKind,
     },
-    // Linear plugin chain controls
+    // Linear plugin chain & catalog controls
     SelectPluginChannel {
         channel_id: String,
     },
-    AddPlaceholderPlugin {
+    PluginSearchChanged {
+        value: String,
+    },
+    TogglePluginPathsDrawer,
+    NewPluginPathChanged {
+        value: String,
+    },
+    NewPluginPathFormatSelected {
+        format: PluginFormat,
+    },
+    AddPluginPath,
+    RemovePluginPath {
+        format: PluginFormat,
+        path: String,
+    },
+    RescanPlugins,
+    SavePluginStates,
+    AddPlugin {
         channel_id: String,
+        plugin: PluginDescriptor,
+    },
+    TogglePluginGui {
+        channel_id: String,
+        index: usize,
+        currently_open: bool,
     },
     TogglePluginBypass {
         channel_id: String,

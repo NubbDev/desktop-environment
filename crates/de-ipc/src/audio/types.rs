@@ -48,6 +48,12 @@ pub struct PluginSlot {
     pub name: String,
     /// `"clap"` or `"vst3"`.
     pub format: String,
+    /// Full filesystem path to the `.clap` or `.vst3` bundle on disk.
+    #[serde(default)]
+    pub bundle_path: String,
+    /// Base64-encoded serialized plugin state (`CLAP_EXT_STATE` or VST2 chunk/params).
+    #[serde(default)]
+    pub state_b64: Option<String>,
     #[serde(default)]
     pub bypassed: bool,
 }

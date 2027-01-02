@@ -1,6 +1,8 @@
 mod config;
 mod daemon;
+mod dsp;
 mod pipewire;
+mod plugins;
 mod ui;
 
 use std::env;

@@ -1,5 +1,6 @@
 mod channel;
 mod device;
+mod plugin;
 mod routing;
 mod types;
 
@@ -7,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 pub use channel::{AudioStateSnapshot, ChannelSpec};
 pub use device::{ClientStreamInfo, HardwareNodeInfo};
+pub use plugin::{PluginDescriptor, PluginFormat, PluginPathsConfig};
 pub use routing::{AppRouteRule, RecentAppInfo};
 pub use types::{ChannelFormat, ChannelKind, EndpointDirection, PluginSlot, PortPair};
 
@@ -88,6 +90,30 @@ pub enum AudioCommand {
         index: usize,
         bypassed: bool,
     },
+    /// Rescans all default + user-configured CLAP and VST3 plugin directories.
+    RescanPlugins,
+    /// Adds a custom CLAP or VST3 plugin search folder (persisted in `~/.config/de/audio.json`).
+    AddPluginPath {
+        format: PluginFormat,
+        path: String,
+    },
+    /// Removes a custom CLAP or VST3 plugin search folder.
+    RemovePluginPath {
+        format: PluginFormat,
+        path: String,
+    },
+    /// Opens a plugin slot's native X11/XWayland editor window on demand.
+    OpenPluginGui {
+        channel_id: String,
+        index: usize,
+    },
+    /// Closes a plugin slot's native editor window while audio keeps processing in the background.
+    ClosePluginGui {
+        channel_id: String,
+        index: usize,
+    },
+    /// Snapshots all loaded plugin parameter/chunk states and persists them to `~/.config/de/audio.json`.
+    SavePluginStates,
     SyncPipeWire,
 }
 

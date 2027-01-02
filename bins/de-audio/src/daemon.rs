@@ -1,5 +1,6 @@
 use std::io;
 use std::sync::Arc;
+use std::time::Duration;
 
 use de_ipc::{
     AppRouteRule, AudioCommand, AudioReply, AudioStateSnapshot, ChannelKind, IpcConnection,
@@ -8,23 +9,34 @@ use de_ipc::{
 use tokio::sync::Mutex;
 
 use crate::config::AudioConfig;
+use crate::dsp::DspManager;
 use crate::pipewire::{dump, reconcile, watch};
+use crate::plugins::PluginCatalog;
 
-/// Headless background engine owning all virtual audio channels and PipeWire lifecycle.
+/// Headless background engine owning all virtual audio channels, DSP chains, and PipeWire lifecycle.
 pub(crate) struct AudioEngine {
     config: AudioConfig,
     recent_apps: Vec<RecentAppInfo>,
+    catalog: PluginCatalog,
+    dsp: DspManager,
 }
 
 impl AudioEngine {
     pub(crate) fn load() -> Self {
+        let config = AudioConfig::load();
+        let catalog = PluginCatalog::scan(&config.plugin_paths);
         Self {
-            config: AudioConfig::load(),
+            config,
             recent_apps: Vec::new(),
+            catalog,
+            dsp: DspManager::default(),
         }
     }
 
     pub(crate) async fn startup_reconcile(&mut self) {
+        if self.dsp.sync_channels(&self.config.channels) {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        }
         match reconcile::reconcile_all(&self.config).await {
             Ok(graph) => {
                 self.record_recent_apps(&graph.client_streams);
@@ -34,6 +46,7 @@ impl AudioEngine {
                     managed = graph.managed_nodes.len(),
                     hardware = graph.hardware_nodes.len(),
                     streams = graph.client_streams.len(),
+                    plugins = self.catalog.plugins.len(),
                     "PipeWire graph reconciled"
                 );
             }
@@ -41,6 +54,12 @@ impl AudioEngine {
                 tracing::warn!(error = %err, "initial PipeWire reconcile failed");
             }
         }
+    }
+
+    pub(crate) fn shutdown_dsp(&mut self) {
+        self.dsp.capture_all_states(&mut self.config.channels);
+        let _ = self.config.save();
+        self.dsp.shutdown_all();
     }
 
     /// Triggered by `pw-mon` whenever PipeWire creates new nodes/ports.
@@ -80,7 +99,7 @@ impl AudioEngine {
                 if let Err(message) = self.config.create_channel(name, kind, format) {
                     return AudioReply::Error { message };
                 }
-                self.persist_and_reconcile().await
+                self.sync_dsp_and_reconcile().await
             }
             AudioCommand::DeleteChannel { id } => {
                 if !self.config.delete_channel(&id) {
@@ -88,6 +107,7 @@ impl AudioEngine {
                         message: format!("unknown channel `{id}`"),
                     };
                 }
+                self.dsp.sync_channels(&self.config.channels);
                 self.persist_and_reconcile().await
             }
             AudioCommand::MoveChannel { from, to } => {
@@ -208,7 +228,8 @@ impl AudioEngine {
                     };
                 };
                 ch.volume = volume.clamp(0.0, 2.0);
-                self.persist_and_reconcile().await
+                self.dsp.set_gain(&channel_id, ch.volume, ch.muted);
+                self.persist_only()
             }
             AudioCommand::SetMuted { channel_id, muted } => {
                 let Some(ch) = self.config.channel_mut(&channel_id) else {
@@ -217,17 +238,26 @@ impl AudioEngine {
                     };
                 };
                 ch.muted = muted;
-                self.persist_and_reconcile().await
+                self.dsp.set_gain(&channel_id, ch.volume, ch.muted);
+                self.persist_only()
             }
             AudioCommand::AddPluginSlot { channel_id, slot } => {
+                self.dsp.capture_all_states(&mut self.config.channels);
                 if let Err(message) = self.config.add_plugin(&channel_id, slot) {
                     return AudioReply::Error { message };
+                }
+                if let Some(ch) = self.config.channels.iter().find(|c| c.id == channel_id) {
+                    self.dsp.update_chain(ch);
                 }
                 self.persist_only()
             }
             AudioCommand::RemovePluginSlot { channel_id, index } => {
+                self.dsp.capture_all_states(&mut self.config.channels);
                 if let Err(message) = self.config.remove_plugin(&channel_id, index) {
                     return AudioReply::Error { message };
+                }
+                if let Some(ch) = self.config.channels.iter().find(|c| c.id == channel_id) {
+                    self.dsp.update_chain(ch);
                 }
                 self.persist_only()
             }
@@ -236,8 +266,12 @@ impl AudioEngine {
                 from,
                 to,
             } => {
+                self.dsp.capture_all_states(&mut self.config.channels);
                 if let Err(message) = self.config.move_plugin(&channel_id, from, to) {
                     return AudioReply::Error { message };
+                }
+                if let Some(ch) = self.config.channels.iter().find(|c| c.id == channel_id) {
+                    self.dsp.update_chain(ch);
                 }
                 self.persist_only()
             }
@@ -257,6 +291,49 @@ impl AudioEngine {
                     };
                 };
                 slot.bypassed = bypassed;
+                self.dsp.set_bypass(&channel_id, index, bypassed);
+                self.persist_only()
+            }
+            AudioCommand::RescanPlugins => {
+                self.catalog = PluginCatalog::scan(&self.config.plugin_paths);
+                AudioReply::Ok
+            }
+            AudioCommand::AddPluginPath { format, path } => {
+                if let Err(message) = self.config.add_plugin_path(format, path) {
+                    return AudioReply::Error { message };
+                }
+                self.catalog = PluginCatalog::scan(&self.config.plugin_paths);
+                self.persist_only()
+            }
+            AudioCommand::RemovePluginPath { format, path } => {
+                self.config.remove_plugin_path(format, &path);
+                self.catalog = PluginCatalog::scan(&self.config.plugin_paths);
+                self.persist_only()
+            }
+            AudioCommand::OpenPluginGui { channel_id, index } => {
+                let Some(ch) = self.config.channels.iter().find(|c| c.id == channel_id) else {
+                    return AudioReply::Error {
+                        message: format!("unknown channel `{channel_id}`"),
+                    };
+                };
+                let Some(slot) = ch.plugins.get(index) else {
+                    return AudioReply::Error {
+                        message: format!("plugin index {index} out of range"),
+                    };
+                };
+                let title = format!("{} — {}", ch.name, slot.name);
+                match self.dsp.open_gui(&channel_id, index, title) {
+                    Ok(()) => AudioReply::Ok,
+                    Err(message) => AudioReply::Error { message },
+                }
+            }
+            AudioCommand::ClosePluginGui { channel_id, index } => {
+                self.dsp.close_gui(&channel_id, index);
+                self.dsp.capture_all_states(&mut self.config.channels);
+                self.persist_only()
+            }
+            AudioCommand::SavePluginStates => {
+                self.dsp.capture_all_states(&mut self.config.channels);
                 self.persist_only()
             }
             AudioCommand::SyncPipeWire => match reconcile::reconcile_all(&self.config).await {
@@ -283,8 +360,18 @@ impl AudioEngine {
                 client_streams: graph.client_streams,
                 app_routes: self.config.app_routes.clone(),
                 recent_apps: self.recent_apps.clone(),
+                available_plugins: self.catalog.plugins.clone(),
+                plugin_paths: self.config.plugin_paths.clone(),
+                open_guis: self.dsp.open_guis(),
             },
         }
+    }
+
+    async fn sync_dsp_and_reconcile(&mut self) -> AudioReply {
+        if self.dsp.sync_channels(&self.config.channels) {
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        }
+        self.persist_and_reconcile().await
     }
 
     fn persist_only(&self) -> AudioReply {
@@ -351,6 +438,7 @@ pub(crate) async fn run_daemon() -> io::Result<()> {
         }
     }
 
+    engine.lock().await.shutdown_dsp();
     reconcile::cleanup_all().await;
     Ok(())
 }

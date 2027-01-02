@@ -26,6 +26,14 @@ wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 nf-icons = "0.1"
 
+# Audio DSP, plugin hosting & X11 editor windows
+clap-sys = "0.5"
+libc = "0.2"
+libloading = "0.8"
+pipewire = "0.9"
+vst3 = "0.3"
+x11rb = "0.13"
+
 # Async, IPC, HTTP, D-Bus & utilities
 tokio = "1"
 futures-util = "0.3"
