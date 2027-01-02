@@ -23,7 +23,7 @@ iced_anim = { version = "0.3.2", features = ["derive"] }
 iced_exwlshell = "0.21.4"
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 nf-icons = "0.1"
 
 # Async, IPC, HTTP, D-Bus & utilities

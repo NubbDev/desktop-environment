@@ -8,6 +8,7 @@ use iced::widget::text::{self, Alignment, Wrapping};
 use iced::widget::{Column, Image, MouseArea, Row, Svg, container};
 use iced::{Border, Element, Padding, Theme};
 
+use super::indicator::DockIndicator;
 use crate::ui::style::{PILL_RADIUS, font_with_weight, tokens};
 
 const DOCK_ICON_SIZE: u32 = 32;
@@ -142,60 +143,49 @@ pub(super) fn dock_button<'a, M: Clone + 'a>(
 
 fn running_indicator<'a, M: 'a>(slot: &DockSlot) -> Element<'a, M, Theme, iced::Renderer> {
     let t = tokens();
-    if !slot.is_running() {
-        return container("").width(16.0).height(3.0).into();
-    }
 
-    let is_active = slot.is_active();
-    let all_minimized = slot.windows.iter().all(|w| w.is_minimized);
-
-    let color = if is_active {
-        t.palette.warning
-    } else if all_minimized {
-        t.palette.text_muted
-    } else {
-        t.palette.accent
-    };
-
-    if slot.windows.len() == 1 {
-        let width = if is_active { 18.0 } else { 8.0 };
-        return container("")
-            .width(width)
-            .height(3.0)
-            .style(move |_: &Theme| container::Style {
-                background: Some(color.into()),
-                border: Border {
-                    radius: 1.5.into(),
-                    ..Default::default()
-                },
-                ..Default::default()
-            })
-            .into();
-    }
-
-    let mut dots = Row::new().spacing(2).align_y(Vertical::Center);
-    for win in slot.windows.iter().take(4) {
-        let dot_color = if win.is_active {
-            t.palette.warning
-        } else if win.is_minimized {
+    if slot.windows.len() <= 1 {
+        let is_active = slot.is_active();
+        let all_minimized = slot.is_running() && slot.windows.iter().all(|w| w.is_minimized);
+        let target_w: f32 = if !slot.is_running() {
+            0.0
+        } else if is_active {
+            18.0
+        } else if all_minimized {
+            6.0
+        } else {
+            8.0
+        };
+        let inactive_color = if all_minimized {
             t.palette.text_muted
         } else {
             t.palette.accent
         };
-        let dot_w = if win.is_active { 10.0 } else { 5.0 };
-        dots = dots.push(
-            container("")
-                .width(dot_w)
-                .height(3.0)
-                .style(move |_: &Theme| container::Style {
-                    background: Some(dot_color.into()),
-                    border: Border {
-                        radius: 1.5.into(),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                }),
-        );
+
+        return DockIndicator::centered(
+            18.0,
+            target_w,
+            is_active,
+            inactive_color,
+            t.palette.warning,
+        )
+        .into();
+    }
+
+    let mut dots = Row::new().spacing(2).align_y(Vertical::Center);
+    for win in slot.windows.iter().take(4) {
+        let inactive_color = if win.is_minimized {
+            t.palette.text_muted
+        } else {
+            t.palette.accent
+        };
+        let target_w = if win.is_active { 10.0 } else { 5.0 };
+        dots = dots.push(DockIndicator::fluid(
+            target_w,
+            win.is_active,
+            inactive_color,
+            t.palette.warning,
+        ));
     }
 
     dots.into()

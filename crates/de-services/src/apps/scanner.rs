@@ -36,7 +36,7 @@ pub fn scan_applications() -> Vec<AppEntry> {
     }
 
     let mut apps: Vec<AppEntry> = by_id.into_values().collect();
-    apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    apps.sort_by_key(|a| a.name.to_lowercase());
     apps
 }
 
@@ -110,7 +110,11 @@ pub(crate) fn parse_desktop_file(id: &str, content: &str) -> Option<AppEntry> {
 
     let mut actions = Vec::new();
     if let Some(action_list) = main_fields.get("Actions") {
-        for action_id in action_list.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+        for action_id in action_list
+            .split(';')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             if let Some(fields) = action_sections.get(action_id)
                 && let Some(action_name) = fields.get("Name")
                 && let Some(action_exec) = fields.get("Exec")

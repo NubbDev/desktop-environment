@@ -1,10 +1,8 @@
 mod services;
 mod ui;
 
-use de_core::wayland::{
-    Anchor, KeyboardInteractivity, Layer, LayerSize, NewLayerShellSettings,
-};
-use de_core::{ShellRunner, SizingMode};
+use de_core::wayland::{Anchor, KeyboardInteractivity, Layer, LayerSize, NewLayerShellSettings};
+use de_core::{MonitorFilter, ShellRunner, SizingMode};
 use de_ipc::{IpcClient, ShellCommand, ShellReply};
 use de_services::{AppCatalog, Windows};
 use iced::{Color, Theme};
@@ -38,7 +36,7 @@ fn main() -> Result<(), de_core::wayland::Error> {
         store.insert(LauncherWindowSlot::default());
 
         // Bottom centered Windows-style App Dock on every connected and hot-plugged monitor.
-        ctx.open_on_all_monitors(|monitor, _store| {
+        ctx.open_on_monitors(MonitorFilter::only(["DP-1"]), |monitor, _store| {
             let name = monitor.name.clone();
             (
                 NewLayerShellSettings {

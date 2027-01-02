@@ -1,3 +1,4 @@
+mod indicator;
 mod item;
 mod menu;
 mod preview;

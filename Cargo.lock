@@ -908,6 +908,7 @@ dependencies = [
  "de-ui",
  "futures-util",
  "iced",
+ "iced_anim",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -972,6 +973,18 @@ dependencies = [
 [[package]]
 name = "de-wallpaper"
 version = "0.1.0"
+dependencies = [
+ "de-core",
+ "de-ipc",
+ "futures-util",
+ "iced",
+ "image",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
 
 [[package]]
 name = "dispatch"

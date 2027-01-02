@@ -52,6 +52,10 @@ impl Monitors {
         self.by_id.values().find(|m| m.name == name)
     }
 
+    pub fn iter(&self) -> impl Iterator<Item = &MonitorInfo> {
+        self.by_id.values()
+    }
+
     /// Returns the monitor at `(0, 0)` if present, otherwise the first connected monitor.
     pub fn primary(&self) -> Option<&MonitorInfo> {
         self.by_id
