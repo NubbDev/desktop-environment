@@ -6,10 +6,11 @@ edition.workspace = true
 [dependencies]
 de-ui.workspace = true
 de-core.workspace = true
+de-ipc.workspace = true
 de-services.workspace = true
 iced.workspace = true
 iced_anim.workspace = true
 futures-util.workspace = true
-tokio = { workspace = true, features = ["rt", "sync"] }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true

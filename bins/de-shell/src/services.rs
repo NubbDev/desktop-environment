@@ -1,9 +1,10 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
+use de_ipc::{IpcServer, ShellCommand, ShellReply};
 use de_services::{
-    ClockState, SpotifyEvent, SystemState, TrayEvent, WorkspaceEvent, clock, hyprland, spotify,
-    system, tray,
+    ClockState, SpotifyEvent, SystemState, TrayEvent, WindowEvent, WorkspaceEvent, clock, hyprland,
+    spotify, system, tray,
 };
 use futures_util::stream::{self, Stream};
 use iced::Subscription;
@@ -25,9 +26,11 @@ pub(crate) struct ServiceEnvelope {
 pub(crate) enum ServiceEvent {
     Clock { state: ClockState },
     Workspace { event: WorkspaceEvent },
+    Window { event: WindowEvent },
     Spotify { event: SpotifyEvent },
     System { state: SystemState },
     Tray { event: TrayEvent },
+    Ipc { command: ShellCommand },
 }
 
 /// Returns a subscription to the single-instance background service hub.
@@ -62,9 +65,11 @@ fn subscribe_hub() -> broadcast::Receiver<ServiceEnvelope> {
     let (tx, rx) = broadcast::channel(64);
     spawn_clock(tx.clone());
     spawn_hyprland(tx.clone());
+    spawn_windows(tx.clone());
     spawn_spotify(tx.clone());
     spawn_system(tx.clone());
     spawn_tray(tx.clone());
+    spawn_ipc(tx.clone());
     *guard = Some(tx);
     rx
 }
@@ -90,6 +95,16 @@ fn spawn_hyprland(hub: broadcast::Sender<ServiceEnvelope>) {
     tokio::spawn(async move {
         while let Some(event) = rx.recv().await {
             publish(&hub, ServiceEvent::Workspace { event });
+        }
+    });
+}
+
+fn spawn_windows(hub: broadcast::Sender<ServiceEnvelope>) {
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    tokio::spawn(hyprland::watch_windows(tx));
+    tokio::spawn(async move {
+        while let Some(event) = rx.recv().await {
+            publish(&hub, ServiceEvent::Window { event });
         }
     });
 }
@@ -120,6 +135,40 @@ fn spawn_tray(hub: broadcast::Sender<ServiceEnvelope>) {
     tokio::spawn(async move {
         while let Some(event) = rx.recv().await {
             publish(&hub, ServiceEvent::Tray { event });
+        }
+    });
+}
+
+fn spawn_ipc(hub: broadcast::Sender<ServiceEnvelope>) {
+    tokio::spawn(async move {
+        let server = match IpcServer::bind_service("shell").await {
+            Ok(server) => server,
+            Err(err) => {
+                tracing::warn!(error = %err, "failed to bind de-shell IPC socket");
+                return;
+            }
+        };
+        tracing::info!(path = %server.path().display(), "de-shell IPC server listening");
+
+        loop {
+            let Ok(mut conn) = server.accept().await else {
+                continue;
+            };
+            let hub = hub.clone();
+            tokio::spawn(async move {
+                while let Ok(Some(cmd)) = conn.recv::<ShellCommand>().await {
+                    let reply = match &cmd {
+                        ShellCommand::Ping => ShellReply::Pong,
+                        _ => {
+                            publish(&hub, ServiceEvent::Ipc { command: cmd });
+                            ShellReply::Ok
+                        }
+                    };
+                    if conn.send(&reply).await.is_err() {
+                        break;
+                    }
+                }
+            });
         }
     });
 }

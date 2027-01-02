@@ -5,10 +5,15 @@ mod system;
 mod system_panel;
 mod time;
 
-use de_core::wayland::{IcedNewPopupSettings, PixelSize, PopupAnchor, PopupGravity, Position};
+use de_core::wayland::{
+    Anchor, Extent, IcedNewPopupSettings, KeyboardInteractivity, Layer, LayerSize,
+    NewLayerShellSettings, PixelSize, PopupAnchor, PopupGravity, Position,
+};
 use de_core::{ErasedWindow, SizingMode, build_window};
+use de_ipc::ShellCommand;
 use de_services::{
-    SpotifyCommand, SpotifyEvent, SpotifyState, TrayEvent, TrayIconData, TrayState, Workspaces,
+    SpotifyCommand, SpotifyEvent, SpotifyState, TrayEvent, TrayIconData, TrayState, Windows,
+    Workspaces,
 };
 use de_ui::FindBounds;
 use iced::advanced::widget::operate;
@@ -17,6 +22,7 @@ use iced::widget::{self, Row, container, row, space, stack};
 use iced::{Length, Padding, Rectangle, Task, Theme};
 
 use crate::services::{self, ServiceEnvelope, ServiceEvent};
+use crate::ui::launcher::{self, LauncherWindowSlot};
 
 struct BarState {
     _monitor_name: String,
@@ -97,6 +103,9 @@ pub(crate) fn build_bar(monitor_name: String) -> Box<dyn ErasedWindow<Theme, ice
                 ServiceEvent::Workspace { event } => {
                     store.get_or_default::<Workspaces>().apply(event);
                 }
+                ServiceEvent::Window { event } => {
+                    store.get_or_default::<Windows>().apply(event);
+                }
                 ServiceEvent::Spotify { event } => match event {
                     SpotifyEvent::Updated { state } => {
                         if let Some(url) = state.art_url.clone() {
@@ -123,6 +132,36 @@ pub(crate) fn build_bar(monitor_name: String) -> Box<dyn ErasedWindow<Theme, ice
                     }
                     store.insert(TrayState { items });
                 }
+                ServiceEvent::Ipc { command } => match command {
+                    ShellCommand::ToggleSurface { name } if name == "launcher" => {
+                        let slot = store.get_or_default::<LauncherWindowSlot>();
+                        if let Some(existing_id) = slot.id.take() {
+                            ctx.close(existing_id);
+                        } else {
+                            let id = ctx.open_layer(
+                                NewLayerShellSettings {
+                                    size: LayerSize {
+                                        width: Extent::Fill,
+                                        height: Extent::Fill,
+                                    },
+                                    layer: Layer::Overlay,
+                                    anchor: Anchor::Top
+                                        | Anchor::Bottom
+                                        | Anchor::Left
+                                        | Anchor::Right,
+                                    exclusive_zone: Some(-1),
+                                    keyboard_interactivity: KeyboardInteractivity::Exclusive,
+                                    namespace: Some("de-shell-launcher".into()),
+                                    ..Default::default()
+                                },
+                                SizingMode::Fixed,
+                                launcher::build_launcher(),
+                            );
+                            store.get_or_default::<LauncherWindowSlot>().id = Some(id);
+                        }
+                    }
+                    _ => {}
+                },
             }
 
             ctx.mark_store_changed();

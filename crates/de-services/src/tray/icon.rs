@@ -81,7 +81,21 @@ fn search_icon_dir(root: &Path, name: &str) -> Option<PathBuf> {
     // Standard Freedesktop theme layout: <root>/<theme>/<size>/<category>/<name>.<ext>
     let themes = ["hicolor", "Papirus", "Papirus-Dark", "Adwaita", "breeze"];
     let sizes = [
-        "48x48", "64x64", "32x32", "128x128", "256x256", "24x24", "22x22", "16x16", "scalable",
+        "48x48",
+        "64x64",
+        "32x32",
+        "128x128",
+        "128x128@2",
+        "256x256",
+        "256x256@2",
+        "512x512",
+        "512x512@2",
+        "1024x1024",
+        "24x24",
+        "22x22",
+        "16x16",
+        "scalable",
+        "symbolic",
     ];
     let categories = ["apps", "status", "panel", "devices", "actions", "places"];
 

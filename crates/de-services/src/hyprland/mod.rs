@@ -1,7 +1,9 @@
 mod event;
+mod raw_client;
 mod raw_monitor;
 mod raw_workspace;
 mod socket;
+mod window;
 
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -17,6 +19,10 @@ use raw_workspace::RawHyprWorkspace;
 
 pub use event::RawEvent;
 pub use socket::{dispatch_workspace, event_socket_path, request_raw, request_socket_path};
+pub use window::{
+    close_window, fetch_windows, focus_window, force_kill_window, minimize_window, restore_window,
+    watch_windows,
+};
 
 /// Fetches the current Hyprland workspaces and active monitor states in a single snapshot.
 pub async fn fetch_workspaces() -> io::Result<Vec<WorkspaceInfo>> {

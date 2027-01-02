@@ -17,3 +17,8 @@ pub fn smooth() -> Mode {
 pub fn slow() -> Mode {
     Mode::Spring(Motion::default().with_duration(Duration::from_millis(420)))
 }
+
+/// Playful bouncy spring for overlay entrances and exits (e.g. App Launcher).
+pub fn bouncy() -> Mode {
+    Mode::Spring(Motion::BOUNCY.with_duration(Duration::from_millis(340)))
+}

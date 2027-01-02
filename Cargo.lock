@@ -914,10 +914,13 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "futures-util",
+ "image",
  "serde",
  "serde_json",
  "tokio",
  "tracing",
+ "wayland-client",
+ "wayland-protocols",
  "zbus",
 ]
 
@@ -930,6 +933,7 @@ name = "de-shell"
 version = "0.1.0"
 dependencies = [
  "de-core",
+ "de-ipc",
  "de-services",
  "de-ui",
  "futures-util",
