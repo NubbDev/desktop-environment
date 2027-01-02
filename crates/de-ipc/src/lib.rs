@@ -27,6 +27,7 @@
 //! # }
 //! ```
 
+mod audio;
 mod client;
 mod codec;
 mod error;
@@ -35,6 +36,10 @@ mod protocol;
 mod server;
 mod wallpaper;
 
+pub use audio::{
+    AudioCommand, AudioReply, AudioStateSnapshot, ChannelFormat, ChannelKind, ChannelSpec,
+    ClientStreamInfo, EndpointDirection, HardwareNodeInfo, PluginSlot, PortPair,
+};
 pub use client::IpcClient;
 pub use codec::{MAX_FRAME_BYTES, read_frame, write_frame};
 pub use error::IpcError;
