@@ -62,11 +62,16 @@ pub(crate) async fn reconcile_all(config: &AudioConfig) -> io::Result<PwGraph> {
     dump::inspect_graph().await
 }
 
-/// Routes an active client stream (`Stream/Output/Audio` or `Stream/Input/Audio`) into `channel`.
+/// Routes an active client stream (`Stream/Output/Audio` or `Stream/Input/Audio`) into `channel`,
+/// returning the matched [`de_ipc::ClientStreamInfo`].
+///
+/// Matches by numeric PipeWire stream ID or `node.name`, and filters by stream direction so
+/// apps exposing both playback and capture streams under the same `node.name` (e.g. `equibop`)
+/// route cleanly without colliding.
 pub(crate) async fn route_client(
     client_node: &str,
     channel: &ChannelSpec,
-) -> io::Result<()> {
+) -> io::Result<de_ipc::ClientStreamInfo> {
     let graph = dump::inspect_graph().await?;
     let channel_node = channel.pw_node_name();
 
@@ -76,34 +81,173 @@ pub(crate) async fn route_client(
         .cloned()
         .ok_or_else(|| io::Error::other(format!("channel `{channel_node}` not found in PipeWire")))?;
 
-    let (cli_out_ports, cli_in_ports) = graph
-        .ports_by_node
-        .get(client_node)
+    let stream = find_matching_stream(&graph.client_streams, client_node, channel.kind)
         .cloned()
-        .ok_or_else(|| io::Error::other(format!("client `{client_node}` not found in PipeWire")))?;
+        .ok_or_else(|| {
+            io::Error::other(format!(
+                "matching {:?} client `{client_node}` not found in PipeWire",
+                channel.kind
+            ))
+        })?;
 
     match channel.kind {
         ChannelKind::Playback => {
-            // Disconnect client's existing outgoing playback links.
+            // Disconnect only this playback stream's outgoing links (leave capture streams intact).
             for link in &graph.links {
-                if link.output_node_name == client_node {
+                if link.output_node_name == stream.node_name
+                    && stream.output_ports.contains(&link.output_port_name)
+                {
                     let _ = cli::unlink_id(link.id).await;
                 }
             }
-            link_port_lists(client_node, &cli_out_ports, &channel_node, &ch_in_ports).await?;
+            link_port_lists(
+                &stream.node_name,
+                &stream.output_ports,
+                &channel_node,
+                &ch_in_ports,
+            )
+            .await?;
         }
         ChannelKind::Capture => {
-            // Disconnect client's existing incoming capture links.
+            // Disconnect only this capture stream's incoming links (leave playback streams intact).
             for link in &graph.links {
-                if link.input_node_name == client_node {
+                if link.input_node_name == stream.node_name
+                    && stream.input_ports.contains(&link.input_port_name)
+                {
                     let _ = cli::unlink_id(link.id).await;
                 }
             }
-            link_port_lists(&channel_node, &ch_out_ports, client_node, &cli_in_ports).await?;
+            link_port_lists(
+                &channel_node,
+                &ch_out_ports,
+                &stream.node_name,
+                &stream.input_ports,
+            )
+            .await?;
         }
     }
 
-    Ok(())
+    Ok(stream)
+}
+
+/// Disconnects an active client stream from `channel`, returning the matched stream if active.
+pub(crate) async fn unroute_client(
+    client_node: &str,
+    channel: &ChannelSpec,
+) -> io::Result<Option<de_ipc::ClientStreamInfo>> {
+    let graph = dump::inspect_graph().await?;
+    let channel_node = channel.pw_node_name();
+
+    let Some(stream) = find_matching_stream(&graph.client_streams, client_node, channel.kind)
+        .cloned()
+    else {
+        return Ok(None);
+    };
+
+    for link in &graph.links {
+        let matches_channel = match channel.kind {
+            ChannelKind::Playback => {
+                link.output_node_name == stream.node_name
+                    && stream.output_ports.contains(&link.output_port_name)
+                    && link.input_node_name == channel_node
+            }
+            ChannelKind::Capture => {
+                link.input_node_name == stream.node_name
+                    && stream.input_ports.contains(&link.input_port_name)
+                    && link.output_node_name == channel_node
+            }
+        };
+        if matches_channel {
+            let _ = cli::unlink_id(link.id).await;
+        }
+    }
+
+    Ok(Some(stream))
+}
+
+/// Auto-routes any active client streams matching `config.app_routes` into their target channels,
+/// also stripping any stray links WirePlumber may have created directly to physical speakers.
+pub(crate) async fn apply_app_routes(config: &AudioConfig, graph: &PwGraph) {
+    for stream in &graph.client_streams {
+        let kind = if stream.media_class == "Stream/Output/Audio" {
+            ChannelKind::Playback
+        } else {
+            ChannelKind::Capture
+        };
+        let Some(rule) = config.find_app_route(&stream.app_name, &stream.node_name, kind) else {
+            continue;
+        };
+        let Some(ch) = config.channels.iter().find(|c| c.id == rule.channel_id) else {
+            continue;
+        };
+        let target_node = ch.pw_node_name();
+        let has_stray = stream_has_stray_links(stream, kind, &target_node, &graph.links);
+
+        if stream.routed_channel.as_deref() == Some(rule.channel_id.as_str()) && !has_stray {
+            continue;
+        }
+        tracing::info!(
+            app = %stream.app_name,
+            stream_id = stream.id,
+            channel = %ch.id,
+            stray_links = has_stray,
+            "enforcing auto-route for client stream"
+        );
+        if let Err(err) = route_client(&stream.id.to_string(), ch).await {
+            tracing::warn!(error = %err, app = %stream.app_name, "auto-route failed");
+        }
+    }
+}
+
+fn stream_has_stray_links(
+    stream: &de_ipc::ClientStreamInfo,
+    kind: ChannelKind,
+    target_node: &str,
+    links: &[dump::PwLinkInfo],
+) -> bool {
+    links.iter().any(|l| match kind {
+        ChannelKind::Playback => {
+            l.output_node_name == stream.node_name
+                && stream.output_ports.contains(&l.output_port_name)
+                && l.input_node_name != target_node
+        }
+        ChannelKind::Capture => {
+            l.input_node_name == stream.node_name
+                && stream.input_ports.contains(&l.input_port_name)
+                && l.output_node_name != target_node
+        }
+    })
+}
+
+fn find_matching_stream<'a>(
+    streams: &'a [de_ipc::ClientStreamInfo],
+    selector: &str,
+    kind: ChannelKind,
+) -> Option<&'a de_ipc::ClientStreamInfo> {
+    let want_class = match kind {
+        ChannelKind::Playback => "Stream/Output/Audio",
+        ChannelKind::Capture => "Stream/Input/Audio",
+    };
+
+    if let Ok(id) = selector.parse::<u32>()
+        && let Some(found) = streams.iter().find(|s| s.id == id)
+    {
+        return Some(found);
+    }
+
+    streams
+        .iter()
+        .find(|s| {
+            s.media_class == want_class
+                && (s.node_name.eq_ignore_ascii_case(selector)
+                    || s.app_name.eq_ignore_ascii_case(selector))
+        })
+        .or_else(|| {
+            streams.iter().find(|s| {
+                s.node_name.eq_ignore_ascii_case(selector)
+                    || s.app_name.eq_ignore_ascii_case(selector)
+            })
+        })
 }
 
 /// Destroys all `de-audio.*` PipeWire nodes cleanly on daemon shutdown.

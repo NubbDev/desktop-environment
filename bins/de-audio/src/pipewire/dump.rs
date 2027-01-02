@@ -146,6 +146,7 @@ pub(crate) fn parse_pw_dump(raw: &[u8]) -> io::Result<PwGraph> {
                 media_class,
                 output_ports: out_ports,
                 input_ports: in_ports,
+                routed_channel: None,
             });
         } else {
             graph.hardware_nodes.push(HardwareNodeInfo {
@@ -189,7 +190,36 @@ pub(crate) fn parse_pw_dump(raw: &[u8]) -> io::Result<PwGraph> {
         });
     }
 
+    // Annotate each client stream with the `de-audio.<id>` channel it is currently linked to.
+    for stream in &mut graph.client_streams {
+        stream.routed_channel = detect_routed_channel(stream, &graph.links);
+    }
+
     Ok(graph)
+}
+
+fn detect_routed_channel(stream: &ClientStreamInfo, links: &[PwLinkInfo]) -> Option<String> {
+    if stream.media_class == "Stream/Output/Audio" {
+        links.iter().find_map(|l| {
+            if l.output_node_name == stream.node_name
+                && stream.output_ports.contains(&l.output_port_name)
+            {
+                l.input_node_name.strip_prefix(MANAGED_PREFIX).map(str::to_string)
+            } else {
+                None
+            }
+        })
+    } else {
+        links.iter().find_map(|l| {
+            if l.input_node_name == stream.node_name
+                && stream.input_ports.contains(&l.input_port_name)
+            {
+                l.output_node_name.strip_prefix(MANAGED_PREFIX).map(str::to_string)
+            } else {
+                None
+            }
+        })
+    }
 }
 
 fn is_audio_class(media_class: &str) -> bool {

@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::device::{ClientStreamInfo, HardwareNodeInfo};
+use super::routing::{AppRouteRule, RecentAppInfo};
 use super::types::{ChannelFormat, ChannelKind, PluginSlot, PortPair};
 
 /// App-owned virtual audio channel definition persisted by `de-audio`.
@@ -40,4 +41,8 @@ pub struct AudioStateSnapshot {
     pub endpoints: Vec<PortPair>,
     pub hardware_nodes: Vec<HardwareNodeInfo>,
     pub client_streams: Vec<ClientStreamInfo>,
+    #[serde(default)]
+    pub app_routes: Vec<AppRouteRule>,
+    #[serde(default)]
+    pub recent_apps: Vec<RecentAppInfo>,
 }

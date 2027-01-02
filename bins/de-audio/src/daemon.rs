@@ -1,27 +1,34 @@
 use std::io;
 use std::sync::Arc;
 
-use de_ipc::{AudioCommand, AudioReply, AudioStateSnapshot, IpcConnection, IpcServer};
+use de_ipc::{
+    AppRouteRule, AudioCommand, AudioReply, AudioStateSnapshot, ChannelKind, IpcConnection,
+    IpcServer, RecentAppInfo,
+};
 use tokio::sync::Mutex;
 
 use crate::config::AudioConfig;
-use crate::pipewire::{dump, reconcile};
+use crate::pipewire::{dump, reconcile, watch};
 
 /// Headless background engine owning all virtual audio channels and PipeWire lifecycle.
 pub(crate) struct AudioEngine {
     config: AudioConfig,
+    recent_apps: Vec<RecentAppInfo>,
 }
 
 impl AudioEngine {
     pub(crate) fn load() -> Self {
         Self {
             config: AudioConfig::load(),
+            recent_apps: Vec::new(),
         }
     }
 
-    pub(crate) async fn startup_reconcile(&self) {
+    pub(crate) async fn startup_reconcile(&mut self) {
         match reconcile::reconcile_all(&self.config).await {
             Ok(graph) => {
+                self.record_recent_apps(&graph.client_streams);
+                reconcile::apply_app_routes(&self.config, &graph).await;
                 tracing::info!(
                     channels = self.config.channels.len(),
                     managed = graph.managed_nodes.len(),
@@ -32,6 +39,35 @@ impl AudioEngine {
             }
             Err(err) => {
                 tracing::warn!(error = %err, "initial PipeWire reconcile failed");
+            }
+        }
+    }
+
+    /// Triggered by `pw-mon` whenever PipeWire creates new nodes/ports.
+    pub(crate) async fn on_pw_event(&mut self) {
+        let Ok(graph) = dump::inspect_graph().await else {
+            return;
+        };
+        self.record_recent_apps(&graph.client_streams);
+        reconcile::apply_app_routes(&self.config, &graph).await;
+    }
+
+    fn record_recent_apps(&mut self, streams: &[de_ipc::ClientStreamInfo]) {
+        for s in streams {
+            let kind = if s.media_class == "Stream/Output/Audio" {
+                ChannelKind::Playback
+            } else {
+                ChannelKind::Capture
+            };
+            let already = self.recent_apps.iter().any(|r| {
+                r.kind == kind && r.app_name.eq_ignore_ascii_case(&s.app_name)
+            });
+            if !already {
+                self.recent_apps.push(RecentAppInfo {
+                    app_name: s.app_name.clone(),
+                    node_name: s.node_name.clone(),
+                    kind,
+                });
             }
         }
     }
@@ -53,6 +89,12 @@ impl AudioEngine {
                     };
                 }
                 self.persist_and_reconcile().await
+            }
+            AudioCommand::MoveChannel { from, to } => {
+                if let Err(message) = self.config.move_channel(from, to) {
+                    return AudioReply::Error { message };
+                }
+                self.persist_only()
             }
             AudioCommand::SaveEndpoint { endpoint } => {
                 if let Err(message) = self.config.save_endpoint(endpoint) {
@@ -94,11 +136,70 @@ impl AudioEngine {
                     };
                 };
                 match reconcile::route_client(&client_node, &ch).await {
-                    Ok(()) => AudioReply::Ok,
+                    Ok(stream) => {
+                        self.config.set_app_route(AppRouteRule {
+                            app_name: stream.app_name,
+                            kind: ch.kind,
+                            channel_id,
+                        });
+                        self.persist_only()
+                    }
                     Err(err) => AudioReply::Error {
                         message: err.to_string(),
                     },
                 }
+            }
+            AudioCommand::UnrouteClient {
+                client_node,
+                channel_id,
+            } => {
+                let Some(ch) = self.config.channels.iter().find(|c| c.id == channel_id).cloned()
+                else {
+                    return AudioReply::Error {
+                        message: format!("unknown channel `{channel_id}`"),
+                    };
+                };
+                match reconcile::unroute_client(&client_node, &ch).await {
+                    Ok(matched) => {
+                        if let Some(stream) = matched {
+                            self.config.remove_app_route(&stream.app_name, ch.kind);
+                            self.config.remove_app_route(&stream.node_name, ch.kind);
+                        } else {
+                            self.config.remove_app_route(&client_node, ch.kind);
+                        }
+                        self.persist_only()
+                    }
+                    Err(err) => AudioReply::Error {
+                        message: err.to_string(),
+                    },
+                }
+            }
+            AudioCommand::SetAppRoute {
+                app_name,
+                kind,
+                channel_id,
+            } => {
+                let Some(ch) = self.config.channels.iter().find(|c| c.id == channel_id).cloned()
+                else {
+                    return AudioReply::Error {
+                        message: format!("unknown channel `{channel_id}`"),
+                    };
+                };
+                self.config.set_app_route(AppRouteRule {
+                    app_name: app_name.clone(),
+                    kind,
+                    channel_id,
+                });
+                let _ = reconcile::route_client(&app_name, &ch).await;
+                self.persist_only()
+            }
+            AudioCommand::RemoveAppRoute { app_name, kind } => {
+                if let Some(ch_id) = self.config.remove_app_route(&app_name, kind)
+                    && let Some(ch) = self.config.channels.iter().find(|c| c.id == ch_id).cloned()
+                {
+                    let _ = reconcile::unroute_client(&app_name, &ch).await;
+                }
+                self.persist_only()
             }
             AudioCommand::SetVolume { channel_id, volume } => {
                 let Some(ch) = self.config.channel_mut(&channel_id) else {
@@ -159,7 +260,11 @@ impl AudioEngine {
                 self.persist_only()
             }
             AudioCommand::SyncPipeWire => match reconcile::reconcile_all(&self.config).await {
-                Ok(_) => AudioReply::Ok,
+                Ok(graph) => {
+                    self.record_recent_apps(&graph.client_streams);
+                    reconcile::apply_app_routes(&self.config, &graph).await;
+                    AudioReply::Ok
+                }
                 Err(err) => AudioReply::Error {
                     message: err.to_string(),
                 },
@@ -167,14 +272,17 @@ impl AudioEngine {
         }
     }
 
-    async fn snapshot(&self) -> AudioReply {
+    async fn snapshot(&mut self) -> AudioReply {
         let graph = dump::inspect_graph().await.unwrap_or_default();
+        self.record_recent_apps(&graph.client_streams);
         AudioReply::State {
             snapshot: AudioStateSnapshot {
                 channels: self.config.channels.clone(),
                 endpoints: self.config.endpoints.clone(),
                 hardware_nodes: graph.hardware_nodes,
                 client_streams: graph.client_streams,
+                app_routes: self.config.app_routes.clone(),
+                recent_apps: self.recent_apps.clone(),
             },
         }
     }
@@ -216,6 +324,7 @@ pub(crate) async fn run_daemon() -> io::Result<()> {
 
     let mut sigterm =
         tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    let mut pw_events = watch::spawn_pw_watcher();
 
     loop {
         tokio::select! {
@@ -226,6 +335,9 @@ pub(crate) async fn run_daemon() -> io::Result<()> {
             _ = sigterm.recv() => {
                 tracing::info!("received SIGTERM, shutting down de-audio");
                 break;
+            }
+            Some(()) = pw_events.recv() => {
+                engine.lock().await.on_pw_event().await;
             }
             accepted = server.accept() => {
                 let Ok(conn) = accepted else {

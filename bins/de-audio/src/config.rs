@@ -3,7 +3,7 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 
-use de_ipc::{ChannelFormat, ChannelKind, ChannelSpec, PluginSlot, PortPair};
+use de_ipc::{AppRouteRule, ChannelFormat, ChannelKind, ChannelSpec, PluginSlot, PortPair};
 use serde::{Deserialize, Serialize};
 
 /// Persisted `de-audio` configuration (`~/.config/de/audio.json`) owning all virtual
@@ -14,6 +14,8 @@ pub(crate) struct AudioConfig {
     pub channels: Vec<ChannelSpec>,
     #[serde(default)]
     pub endpoints: Vec<PortPair>,
+    #[serde(default)]
+    pub app_routes: Vec<AppRouteRule>,
 }
 
 impl AudioConfig {
@@ -77,7 +79,48 @@ impl AudioConfig {
     pub(crate) fn delete_channel(&mut self, id: &str) -> bool {
         let before = self.channels.len();
         self.channels.retain(|c| c.id != id);
+        self.app_routes.retain(|r| r.channel_id != id);
         self.channels.len() != before
+    }
+
+    pub(crate) fn move_channel(&mut self, from: usize, to: usize) -> Result<(), String> {
+        if from >= self.channels.len() || to >= self.channels.len() {
+            return Err("channel index out of range".into());
+        }
+        let item = self.channels.remove(from);
+        self.channels.insert(to, item);
+        Ok(())
+    }
+
+    pub(crate) fn set_app_route(&mut self, rule: AppRouteRule) {
+        if let Some(existing) = self.app_routes.iter_mut().find(|r| {
+            r.kind == rule.kind && r.app_name.eq_ignore_ascii_case(&rule.app_name)
+        }) {
+            existing.channel_id = rule.channel_id;
+        } else {
+            self.app_routes.push(rule);
+        }
+    }
+
+    pub(crate) fn remove_app_route(&mut self, app_name: &str, kind: ChannelKind) -> Option<String> {
+        let pos = self
+            .app_routes
+            .iter()
+            .position(|r| r.kind == kind && r.app_name.eq_ignore_ascii_case(app_name))?;
+        Some(self.app_routes.remove(pos).channel_id)
+    }
+
+    pub(crate) fn find_app_route(
+        &self,
+        app_name: &str,
+        node_name: &str,
+        kind: ChannelKind,
+    ) -> Option<&AppRouteRule> {
+        self.app_routes.iter().find(|r| {
+            r.kind == kind
+                && (r.app_name.eq_ignore_ascii_case(app_name)
+                    || r.app_name.eq_ignore_ascii_case(node_name))
+        })
     }
 
     pub(crate) fn save_endpoint(&mut self, endpoint: PortPair) -> Result<(), String> {

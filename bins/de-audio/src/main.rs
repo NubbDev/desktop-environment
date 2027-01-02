@@ -1,6 +1,7 @@
 mod config;
 mod daemon;
 mod pipewire;
+mod ui;
 
 use std::env;
 use std::process::ExitCode;
@@ -10,8 +11,7 @@ use de_ipc::{
     IpcClient, PortPair,
 };
 
-#[tokio::main(flavor = "current_thread")]
-async fn main() -> ExitCode {
+fn main() -> ExitCode {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -20,10 +20,32 @@ async fn main() -> ExitCode {
         .init();
 
     let args: Vec<String> = env::args().skip(1).collect();
-    let Some(cmd) = args.first().map(String::as_str) else {
-        print_usage();
-        return ExitCode::SUCCESS;
+    let cmd = args.first().map(String::as_str);
+
+    // Default (no args) or `de-audio gui` launches the Iced desktop mixer window.
+    if matches!(cmd, None | Some("gui")) {
+        return match ui::run_gui() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("de-audio GUI error: {err}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+
+    let Ok(rt) = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    else {
+        eprintln!("failed to initialize async runtime");
+        return ExitCode::FAILURE;
     };
+
+    rt.block_on(run_subcommand(&args))
+}
+
+async fn run_subcommand(args: &[String]) -> ExitCode {
+    let cmd = args[0].as_str();
 
     if cmd == "daemon" {
         return match daemon::run_daemon().await {
@@ -54,7 +76,7 @@ async fn main() -> ExitCode {
         };
     }
 
-    match run_cli(&args).await {
+    match run_cli(args).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(msg) => {
             eprintln!("error: {msg}");
@@ -105,6 +127,22 @@ async fn run_cli(args: &[String]) -> Result<(), String> {
                 .clone();
             client
                 .request(&AudioCommand::RouteClient {
+                    client_node,
+                    channel_id,
+                })
+                .await
+        }
+        "unroute" => {
+            let client_node = args
+                .get(1)
+                .ok_or("usage: de-audio unroute <client_node> <channel_id>")?
+                .clone();
+            let channel_id = args
+                .get(2)
+                .ok_or("usage: de-audio unroute <client_node> <channel_id>")?
+                .clone();
+            client
+                .request(&AudioCommand::UnrouteClient {
                     client_node,
                     channel_id,
                 })
@@ -327,6 +365,7 @@ fn print_usage() {
 de-audio — App-owned PipeWire Virtual Audio Router & VST/CLAP Hub
 
 USAGE:
+  de-audio [gui]
   de-audio daemon
   de-audio devices
   de-audio status | ping | sync
@@ -336,6 +375,7 @@ USAGE:
   de-audio endpoint rm <name>
   de-audio connect <channel_id> <endpoint_name|none>
   de-audio route <client_node> <channel_id>
+  de-audio unroute <client_node> <channel_id>
   de-audio volume <channel_id> <0.0..2.0>
   de-audio mute <channel_id> <on|off>"
     );

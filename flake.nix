@@ -27,7 +27,14 @@
           wayland
           libxkbcommon
           vulkan-loader
+          pipewire
+          libx11
+          libxcb
         ];
+
+        devLibs = runtimeLibs ++ (with pkgs; [
+          pipewire.dev
+        ]);
       in
       {
         packages = {
@@ -53,8 +60,9 @@
             clippy
           ];
 
-          buildInputs = runtimeLibs;
+          buildInputs = devLibs;
 
+          LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
           LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibs;
 
           shellHook = ''

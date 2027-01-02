@@ -37,8 +37,9 @@ mod server;
 mod wallpaper;
 
 pub use audio::{
-    AudioCommand, AudioReply, AudioStateSnapshot, ChannelFormat, ChannelKind, ChannelSpec,
-    ClientStreamInfo, EndpointDirection, HardwareNodeInfo, PluginSlot, PortPair,
+    AppRouteRule, AudioCommand, AudioReply, AudioStateSnapshot, ChannelFormat, ChannelKind,
+    ChannelSpec, ClientStreamInfo, EndpointDirection, HardwareNodeInfo, PluginSlot, PortPair,
+    RecentAppInfo,
 };
 pub use client::IpcClient;
 pub use codec::{MAX_FRAME_BYTES, read_frame, write_frame};
